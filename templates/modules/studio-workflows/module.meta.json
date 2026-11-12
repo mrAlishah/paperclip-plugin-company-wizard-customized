@@ -9,9 +9,25 @@
       ]
     },
     {
+      "skill": "studio-product-definition",
+      "owners": [
+        "product-owner",
+        "ceo"
+      ]
+    },
+    {
       "skill": "studio-technical-design",
       "owners": [
         "cto",
+        "engineer",
+        "ceo"
+      ]
+    },
+    {
+      "skill": "studio-prototyping",
+      "owners": [
+        "ui-designer",
+        "ux-researcher",
         "engineer",
         "ceo"
       ]

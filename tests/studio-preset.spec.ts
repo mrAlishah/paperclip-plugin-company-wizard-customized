@@ -106,6 +106,8 @@ describe('studio preset', () => {
           .map(([role]: [string, string[]]) => role);
       expect(owners('studio-orchestration')).toEqual(['ceo']);
       expect(owners('studio-technical-design')).toEqual(['cto']);
+      expect(owners('studio-product-definition')).toEqual(['product-owner']);
+      expect(owners('studio-prototyping')).toEqual(['ui-designer']);
       expect(owners('test-driven-development')).toEqual(['engineer']);
       expect(owners('receiving-code-review').sort()).toEqual(['devops', 'engineer']);
       expect(owners('verification-before-completion').sort()).toEqual(
