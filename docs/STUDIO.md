@@ -65,6 +65,7 @@ The CEO, and some other roles, also receive `*-fallback` skills. These are the W
 - Gate modes can be changed after provisioning only by editing documents; there is no post-provisioning UI.
 - Re-running the Wizard on an existing company updates Wizard-marked skills to the current templates and overwrites edits made inside them; skills without the Wizard marker are never touched.
 - Export/import of a provisioned Studio uses Paperclip's own company export, which this plugin has not yet been verified against.
+- Applying `studio` to an **existing** company does not change the timer heartbeat of agents it reuses unless you opt in to updating existing agents. Use a new company for a clean idle Studio.
 
 ## Remaining live verification
 
