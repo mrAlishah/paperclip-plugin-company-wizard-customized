@@ -21,7 +21,7 @@ export function buildWorkerAdapterConfig(options?: {
   promptTemplate?: string;
 }): Record<string, unknown>;
 
-export function buildCeoAgentRuntimeConfig(): {
+export function buildCeoAgentRuntimeConfig(options?: { heartbeatEnabled?: boolean }): {
   heartbeat: {
     enabled: boolean;
     intervalSec: number;

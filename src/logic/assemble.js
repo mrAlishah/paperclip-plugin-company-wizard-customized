@@ -10,6 +10,7 @@ import {
 import { join } from 'node:path';
 import { skillSlug, humanizeSkillName, buildCompanySkillSet } from './resolve.js';
 import { routineConcurrencyPolicy, routineTitle, routineUsesProjectWorkspace } from './routines.js';
+import { isIdleProvisioning } from './provisioning-policy.js';
 import {
   normalizeExecutionWorkspacePolicy,
   executionWorkspacePolicyFields,
@@ -98,6 +99,8 @@ function normalizeExecutionBaseRef(ref, fallbackRef) {
  * @param {string} [opts.gitUserName] - Git user name for initial commit (falls back to "Paperclip Bootstrap")
  * @param {string} [opts.gitUserEmail] - Git user email for initial commit (falls back to "bootstrap@paperclip.local")
  * @param {string} [opts.existingCompanyId] - Existing company being extended; reuse it in bootstrap instructions.
+ * @param {object} [opts.provisioningPolicy] - Opt-in idle provisioning from resolveProvisioningPolicy(); null keeps legacy output.
+ * @param {object} [opts.studioGates] - Gate 1/Gate 2 decision modes for the studio-workflows module (defaults: human).
  * @param {string} opts.outputDir
  * @param {string} opts.templatesDir
  * @param {(line: string) => void} opts.onProgress
@@ -116,6 +119,8 @@ export async function assembleCompany({
   presetIssues = [],
   presetRoutines = [],
   presetLabels = [],
+  provisioningPolicy = null,
+  studioGates = null,
   enableIsolatedWorktrees = false,
   enableEnrichedPersonas = true,
   gitUserName,
@@ -1416,6 +1421,12 @@ export async function assembleCompany({
           !isUserAssignment && issue.assignTo ? `→ "${issue.assignTo}"` : undefined,
         ],
         ['assigneeUserId', isUserAssignment ? '→ board user' : undefined],
+        [
+          'status',
+          !isUserAssignment && provisioningPolicy?.issueStatus
+            ? provisioningPolicy.issueStatus
+            : undefined,
+        ],
         ['priority', issue.priority || 'medium'],
         ['parentId', parentRef ? `→ "${parentRef}"` : undefined],
         ['projectId', `→ "${resolvedProjectRef}"`],
@@ -1458,6 +1469,7 @@ export async function assembleCompany({
       bootstrap += renderMeta([
         ['assigneeAgentId', routine.assignTo ? `→ "${routine.assignTo}"` : undefined],
         ['schedule', routine.schedule],
+        ['status', provisioningPolicy?.routineStatus || undefined],
         ['priority', routine.priority || 'medium'],
         ['concurrencyPolicy', routineConcurrencyPolicy(routine)],
         [
@@ -1471,6 +1483,25 @@ export async function assembleCompany({
         bootstrap += `${escapeBody(routine.description)}\n\n`;
       }
     }
+  }
+
+  // --- Idle activation policy (opt-in presets only) ---
+  if (isIdleProvisioning(provisioningPolicy)) {
+    bootstrap += `## Idle Activation Policy\n\n`;
+    bootstrap += `This company was provisioned **idle** by its preset. Nothing may start product work, scheduled research, or backlog execution until the operator explicitly activates it and submits a request.\n\n`;
+    if (provisioningPolicy.routineStatus === 'paused') {
+      bootstrap += `- Routines were created **paused**. Only the operator resumes them, after activation; do not resume them yourself.\n`;
+    }
+    if (provisioningPolicy.ceoHeartbeatEnabled === false) {
+      bootstrap += `- The CEO timer heartbeat is **disabled**. Explicit wakes (Start bootstrap, assignments, comments) still work; do not re-enable the timer yourself.\n`;
+    }
+    if (provisioningPolicy.deferBootstrap) {
+      bootstrap += `- This bootstrap issue stays unassigned until the operator runs **Start bootstrap**.\n`;
+    }
+    if (provisioningPolicy.issueStatus) {
+      bootstrap += `- Create every agent-owned issue below with \`status: "${provisioningPolicy.issueStatus}"\`. Move one to \`todo\` only when an operator request (and any applicable gate) authorizes that work.\n`;
+    }
+    bootstrap += `\n`;
   }
 
   // --- Provisioning steps ---

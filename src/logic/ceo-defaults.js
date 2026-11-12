@@ -106,10 +106,10 @@ export function buildWorkerAdapterConfig(opts = {}) {
   });
 }
 
-export function buildCeoAgentRuntimeConfig() {
+export function buildCeoAgentRuntimeConfig({ heartbeatEnabled = true } = {}) {
   return {
     heartbeat: {
-      enabled: true,
+      enabled: heartbeatEnabled,
       intervalSec: DEFAULT_CEO_HEARTBEAT_INTERVAL_SEC,
       maxConcurrentRuns: DEFAULT_CEO_MAX_CONCURRENT_RUNS,
     },

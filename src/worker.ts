@@ -18,6 +18,7 @@ import { ensureSkillFrontmatter } from './logic/resolve.js';
 import { resolveExistingProjects, projectPolicyChanges } from './logic/existing-projects.js';
 // @ts-ignore — plain JS module, bundled by esbuild
 import { isNewerVersion } from './logic/version.js';
+import { isIdleProvisioning, resolveProvisioningPolicy } from './logic/provisioning-policy.js';
 // @ts-ignore
 import { PaperclipClient } from './api/client.js';
 // @ts-ignore — plain JS module, bundled by esbuild
@@ -1335,6 +1336,7 @@ export async function syncExistingCompanyRoutines({
   ceoAgentId,
   teamAgentIds,
   mainProjectId,
+  newRoutineStatus = null,
   log,
 }: {
   client: any;
@@ -1343,6 +1345,8 @@ export async function syncExistingCompanyRoutines({
   ceoAgentId: string;
   teamAgentIds: Record<string, string>;
   mainProjectId?: string;
+  /** Opt-in idle provisioning: status for newly created routines; existing ones keep theirs. */
+  newRoutineStatus?: string | null;
   log: (m: string) => void;
 }) {
   if (!Array.isArray(routines) || routines.length === 0) return;
@@ -1382,7 +1386,11 @@ export async function syncExistingCompanyRoutines({
         sync: Boolean(existing?.id),
       }),
       priority: routine.priority || 'medium',
-      status: routine.status || 'active',
+      status: newRoutineStatus
+        ? existing?.id
+          ? existing.status || newRoutineStatus
+          : newRoutineStatus
+        : routine.status || 'active',
       concurrencyPolicy: routineConcurrencyPolicy(routine),
       catchUpPolicy: routine.catchUpPolicy || 'skip_missed',
     };
@@ -1727,6 +1735,7 @@ const plugin = definePlugin({
           loadModules(templatesDir),
         ]);
         const selectedPreset = presets.find((p: any) => p.name === params.presetName) || null;
+        const provisioningPolicy = resolveProvisioningPolicy(selectedPreset);
         const effectiveModules = resolveEffectiveModules(
           selectedPreset,
           allModules,
@@ -1769,6 +1778,7 @@ const plugin = definePlugin({
           presetIssues: presetBootstrapData.issues,
           presetRoutines: presetBootstrapData.routines,
           presetLabels: presetBootstrapData.labels,
+          provisioningPolicy,
           enableIsolatedWorktrees: await resolveEnableIsolatedWorkspacesFromInstance(cfg),
           enableEnrichedPersonas: true,
           outputDir: tmpDir,
@@ -1847,6 +1857,7 @@ const plugin = definePlugin({
             .map((role: any) => [role.name, role]),
         );
         const selectedPreset = presets.find((p: any) => p.name === params.presetName) || null;
+        const provisioningPolicy = resolveProvisioningPolicy(selectedPreset);
         const effectiveModules = resolveEffectiveModules(
           selectedPreset,
           allModules,
@@ -1882,6 +1893,7 @@ const plugin = definePlugin({
           presetIssues: presetBootstrapData.issues,
           presetRoutines: presetBootstrapData.routines,
           presetLabels: presetBootstrapData.labels,
+          provisioningPolicy,
           enableIsolatedWorktrees,
           enableEnrichedPersonas: true,
           outputDir: tmpDir,
@@ -2482,6 +2494,7 @@ const plugin = definePlugin({
             .map((role: any) => [role.name, role]),
         );
         const selectedPreset = presets.find((p: any) => p.name === params.presetName) || null;
+        const provisioningPolicy = resolveProvisioningPolicy(selectedPreset);
         const effectiveModules = resolveEffectiveModules(
           selectedPreset,
           allModules,
@@ -2538,6 +2551,7 @@ const plugin = definePlugin({
           presetIssues: presetBootstrapData.issues,
           presetRoutines: presetBootstrapData.routines,
           presetLabels: presetBootstrapData.labels,
+          provisioningPolicy,
           enableIsolatedWorktrees,
           enableEnrichedPersonas,
           gitUserName: gitIdentity.name || undefined,
@@ -2784,7 +2798,9 @@ const plugin = definePlugin({
             templateRole: 'ceo',
             ...(ceoDescription ? { description: ceoDescription } : {}),
           };
-          const ceoRuntimeConfig = buildCeoAgentRuntimeConfig();
+          const ceoRuntimeConfig = buildCeoAgentRuntimeConfig({
+            heartbeatEnabled: provisioningPolicy.ceoHeartbeatEnabled,
+          });
 
           const adapterConfig: Record<string, unknown> = buildCeoAdapterConfig({
             userCeoAdapter,
@@ -3125,6 +3141,9 @@ const plugin = definePlugin({
                   assigneeAgentId,
                   ...routineProjectPayload(routine, mainProjectId),
                   priority: routine.priority || 'medium',
+                  ...(provisioningPolicy.routineStatus
+                    ? { status: provisioningPolicy.routineStatus }
+                    : {}),
                   concurrencyPolicy: routineConcurrencyPolicy(routine),
                   catchUpPolicy: routine.catchUpPolicy || 'skip_missed',
                 });
@@ -3152,6 +3171,7 @@ const plugin = definePlugin({
               ceoAgentId,
               teamAgentIds,
               mainProjectId: assembleResult.mainProject?.id,
+              newRoutineStatus: provisioningPolicy.routineStatus,
               log,
             });
           }
@@ -3168,15 +3188,18 @@ const plugin = definePlugin({
           );
 
           log('Creating bootstrap task for CEO...');
+          // Idle provisioning reuses the governed deferral: an unassigned issue
+          // cannot wake the CEO until the explicit "Start bootstrap" action.
+          const deferBootstrap = ceoPendingApproval || provisioningPolicy.deferBootstrap;
           const issue = await client.createIssue(companyId, {
             title: `Bootstrap ${company.name || companyName}`,
             description: bootstrapDescription,
-            ...(ceoPendingApproval ? {} : { assigneeAgentId: ceoAgentId }),
+            ...(deferBootstrap ? {} : { assigneeAgentId: ceoAgentId }),
             status: 'todo',
           });
           bootstrapIssue = issue as { id: string; identifier?: string };
           log(`✓ Bootstrap task created: ${bootstrapIssue.identifier || bootstrapIssue.id}`);
-          if (ceoPendingApproval) {
+          if (deferBootstrap) {
             await client.putIssueDocument(bootstrapIssue.id, 'company-wizard-bootstrap', {
               title: 'Deferred bootstrap assignment',
               format: 'markdown',
@@ -3184,7 +3207,9 @@ const plugin = definePlugin({
               baseRevisionId: null,
             });
             log(
-              'CEO hire awaits approval. Bootstrap remains unassigned until an explicit Start bootstrap action.',
+              ceoPendingApproval
+                ? 'CEO hire awaits approval. Bootstrap remains unassigned until an explicit Start bootstrap action.'
+                : 'Idle provisioning: bootstrap remains unassigned until an explicit Start bootstrap action.',
             );
           }
 
@@ -3194,24 +3219,28 @@ const plugin = definePlugin({
           // instructions. Best-effort: in the governed hire flow the CEO may still be
           // pending approval (not yet invokable), which makes the watchdog upsert fail —
           // that is non-fatal, so we log and continue (the stall-detection routine still
-          // covers the company).
-          try {
-            await client.setIssueWatchdog(bootstrapIssue.id, {
-              agentId: ceoAgentId,
-              instructions:
-                'Bootstrap/setup stalled. Re-read this issue and BOOTSTRAP.md, then resume: ' +
-                'create any missing goals/issues, link the pre-created projects and routines, ' +
-                'and unblock or reassign whatever stopped. Do not archive or delete any ' +
-                'execution workspace as part of recovery. Leave the issue in a clear final state.',
-            });
-            log('✓ Watchdog attached to bootstrap task (CEO self-recovery).');
-          } catch (wdErr) {
-            log(
-              `⚠ Could not attach bootstrap watchdog (non-fatal — likely CEO pending approval): ${
-                wdErr instanceof Error ? wdErr.message : String(wdErr)
-              }`,
-            );
-          }
+          // covers the company). Idle provisioning attaches none yet; Start bootstrap
+          // restores an absent watchdog when the operator activates the company.
+          if (provisioningPolicy.deferBootstrap) {
+            log('Idle provisioning: bootstrap watchdog will be attached by Start bootstrap.');
+          } else
+            try {
+              await client.setIssueWatchdog(bootstrapIssue.id, {
+                agentId: ceoAgentId,
+                instructions:
+                  'Bootstrap/setup stalled. Re-read this issue and BOOTSTRAP.md, then resume: ' +
+                  'create any missing goals/issues, link the pre-created projects and routines, ' +
+                  'and unblock or reassign whatever stopped. Do not archive or delete any ' +
+                  'execution workspace as part of recovery. Leave the issue in a clear final state.',
+              });
+              log('✓ Watchdog attached to bootstrap task (CEO self-recovery).');
+            } catch (wdErr) {
+              log(
+                `⚠ Could not attach bootstrap watchdog (non-fatal — likely CEO pending approval): ${
+                  wdErr instanceof Error ? wdErr.message : String(wdErr)
+                }`,
+              );
+            }
         } catch (err) {
           log(`✗ Provisioning failed: ${err instanceof Error ? err.message : String(err)}`);
           if (createdCompany) {
