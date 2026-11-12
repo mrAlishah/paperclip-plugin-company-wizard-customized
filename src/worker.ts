@@ -1325,6 +1325,35 @@ export async function readWizardManifest(
   return current;
 }
 
+/**
+ * Write an issue document on hosts that require `baseRevisionId` for updates. A
+ * re-run can land on an existing document (the host returns the existing issue
+ * for an identical create). `keepExisting` leaves agent-maintained documents
+ * untouched; otherwise the current revision is updated. Returns whether it wrote.
+ */
+export async function writeIssueDocument(
+  client: any,
+  issueId: string,
+  key: string,
+  doc: { title: string; format: string; body: string },
+  options: { keepExisting?: boolean } = {},
+): Promise<boolean> {
+  try {
+    await client.putIssueDocument(issueId, key, { ...doc, baseRevisionId: null });
+    return true;
+  } catch (error) {
+    if ((error as any)?.status !== 409) throw error;
+    if (options.keepExisting) return false;
+    const current = await client.getIssueDocument(issueId, key);
+    if (current?.body === doc.body && current?.title === doc.title) return false;
+    await client.putIssueDocument(issueId, key, {
+      ...doc,
+      baseRevisionId: current?.latestRevisionId,
+    });
+    return true;
+  }
+}
+
 export async function saveWizardManifest(
   state: PluginStateClient,
   companyId: string,
@@ -1333,11 +1362,10 @@ export async function saveWizardManifest(
 ): Promise<void> {
   wizardManifestKey(companyId);
   if (rest) {
-    await rest.client.putIssueDocument(rest.issueId, 'company-wizard-manifest', {
+    await writeIssueDocument(rest.client, rest.issueId, 'company-wizard-manifest', {
       title: 'Company Wizard manifest',
       format: 'markdown',
       body: JSON.stringify(wizardManifest),
-      baseRevisionId: null,
     });
   }
   try {
@@ -2887,21 +2915,27 @@ const plugin = definePlugin({
             priority: 'medium',
           });
           boardOperationsIssue = createdBoardOperationsIssue;
-          await client.putIssueDocument(createdBoardOperationsIssue.id, 'decision-log', {
-            title: 'Decision Log',
-            format: 'markdown',
-            body: buildDecisionLogBody({
-              companyName,
-              companyDescription,
-              preset: selectedPreset?.name,
-              moduleNames: effectiveModules,
-              roles: allRoleNames,
-              repositoryMode,
-              approvalMode,
-            }),
-          });
+          const decisionLogWritten = await writeIssueDocument(
+            client,
+            createdBoardOperationsIssue.id,
+            'decision-log',
+            {
+              title: 'Decision Log',
+              format: 'markdown',
+              body: buildDecisionLogBody({
+                companyName,
+                companyDescription,
+                preset: selectedPreset?.name,
+                moduleNames: effectiveModules,
+                roles: allRoleNames,
+                repositoryMode,
+                approvalMode,
+              }),
+            },
+            { keepExisting: true },
+          );
           log(
-            `✓ Board Operations issue created${createdBoardOperationsIssue.identifier ? `: ${createdBoardOperationsIssue.identifier}` : ''}`,
+            `✓ Board Operations issue ${decisionLogWritten ? 'created' : 'reused (existing decision log kept)'}${createdBoardOperationsIssue.identifier ? `: ${createdBoardOperationsIssue.identifier}` : ''}`,
           );
 
           const createdHiringPlanIssue = await client.createIssue(companyId, {
@@ -2911,17 +2945,23 @@ const plugin = definePlugin({
             priority: 'high',
           });
           hiringPlanIssue = createdHiringPlanIssue;
-          await client.putIssueDocument(createdHiringPlanIssue.id, 'hiring-plan', {
-            title: 'Hiring Plan',
-            format: 'markdown',
-            body: buildHiringPlanBody({
-              companyName,
-              roles: allRoleNames,
-              moduleNames: effectiveModules,
-            }),
-          });
+          const hiringPlanWritten = await writeIssueDocument(
+            client,
+            createdHiringPlanIssue.id,
+            'hiring-plan',
+            {
+              title: 'Hiring Plan',
+              format: 'markdown',
+              body: buildHiringPlanBody({
+                companyName,
+                roles: allRoleNames,
+                moduleNames: effectiveModules,
+              }),
+            },
+            { keepExisting: true },
+          );
           log(
-            `✓ Hiring Plan issue created${createdHiringPlanIssue.identifier ? `: ${createdHiringPlanIssue.identifier}` : ''}`,
+            `✓ Hiring Plan issue ${hiringPlanWritten ? 'created' : 'reused (existing hiring plan kept)'}${createdHiringPlanIssue.identifier ? `: ${createdHiringPlanIssue.identifier}` : ''}`,
           );
 
           // Step 6: Resolve or create CEO agent
@@ -3345,11 +3385,10 @@ const plugin = definePlugin({
           bootstrapIssue = issue as { id: string; identifier?: string };
           log(`✓ Bootstrap task created: ${bootstrapIssue.identifier || bootstrapIssue.id}`);
           if (deferBootstrap) {
-            await client.putIssueDocument(bootstrapIssue.id, 'company-wizard-bootstrap', {
+            await writeIssueDocument(client, bootstrapIssue.id, 'company-wizard-bootstrap', {
               title: 'Deferred bootstrap assignment',
               format: 'markdown',
               body: JSON.stringify({ companyId, agentId: ceoAgentId, issueId: bootstrapIssue.id }),
-              baseRevisionId: null,
             });
             log(
               ceoPendingApproval
