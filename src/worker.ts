@@ -20,7 +20,11 @@ import { resolveExistingProjects, projectPolicyChanges } from './logic/existing-
 import { isNewerVersion } from './logic/version.js';
 import { isIdleProvisioning, resolveProvisioningPolicy } from './logic/provisioning-policy.js';
 import { resolvePaperclipUrl } from './logic/paperclip-url.js';
-import { normalizeStudioGates, resolveEffectiveGates } from './logic/studio-gates.js';
+import {
+  normalizeStudioGates,
+  resolveEffectiveGates,
+  syncManagedBlocks,
+} from './logic/studio-gates.js';
 // @ts-ignore
 import { PaperclipClient } from './api/client.js';
 // @ts-ignore — plain JS module, bundled by esbuild
@@ -2710,8 +2714,10 @@ const plugin = definePlugin({
             continue;
           }
           if (fs.existsSync(absPath)) {
-            fs.writeFileSync(absPath, content, 'utf-8');
-            log(`✎ Override: ${relPath}`);
+            // Gate/authority blocks always reflect this run's settings, not the preview the edit started from.
+            const synced = syncManagedBlocks(content, fs.readFileSync(absPath, 'utf-8'));
+            fs.writeFileSync(absPath, synced, 'utf-8');
+            log(`✎ Override: ${relPath}${synced !== content ? ' (gate settings refreshed)' : ''}`);
           }
         }
 

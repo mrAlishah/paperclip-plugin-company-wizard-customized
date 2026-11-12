@@ -39,3 +39,5 @@ export function resolveEffectiveGates(
   authority: unknown,
   now?: Date,
 ): EffectiveStudioGates;
+
+export function syncManagedBlocks(edited: string, generated: string | undefined): string;

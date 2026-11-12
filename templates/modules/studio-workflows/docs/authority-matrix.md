@@ -1,15 +1,17 @@
 # Studio Authority Matrix
 
+<!-- wizard-managed:authority-status -->
 | Field | Value |
 | --- | --- |
 | Status | {{AUTHORITY_STATUS}} |
 | Version | {{AUTHORITY_VERSION}} |
 | Approved by | {{AUTHORITY_APPROVED_BY}} |
 | Approved on | {{AUTHORITY_APPROVED_AT}} |
+<!-- /wizard-managed:authority-status -->
 
 **Rule.** `delegated` and `auto` gate modes may be used only while **Status is `approved`** and the request's `studio-request` document records this same version. In every other case, including a draft, a missing field, a version mismatch or doubt, the gate is decided by the operator (`human`). A changed matrix is a new version and needs the operator's approval again; record it in the change log below.
 
-The Company Wizard writes the header above only from an operator approval entered at provisioning (version, approver, date and an explicit confirmation). Without one the matrix stays a draft, and the Wizard provisions every gate as `human`.
+The Company Wizard writes the header above only from an operator approval entered at provisioning (version, approver, date and an explicit confirmation). Without one the matrix stays a draft, and the Wizard provisions every gate as `human`. Text between `wizard-managed` markers is regenerated from the Wizard's gate settings; edit everything else.
 
 ## 1. Who can approve
 
@@ -67,6 +69,8 @@ The CEO links the decision in a comment on the parent issue. The operator may re
 
 ## Change log
 
+<!-- wizard-managed:authority-log -->
 | Version | Date | Change | Approved by |
 | --- | --- | --- | --- |
 | {{AUTHORITY_VERSION}} | {{AUTHORITY_APPROVED_AT}} | Initial matrix | {{AUTHORITY_APPROVED_BY}} |
+<!-- /wizard-managed:authority-log -->

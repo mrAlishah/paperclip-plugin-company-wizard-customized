@@ -1,11 +1,13 @@
 # Studio Decision Gates
 
+<!-- wizard-managed:gate-modes -->
 | Gate | Decides | Placed before | Effective mode |
 | --- | --- | --- | --- |
 | Gate 1 — Product direction | Problem, product definition and MVP direction | UI/UX prototyping | `{{GATE1_MODE}}` |
 | Gate 2 — Build authorization | Prototype and implementation scope | Any production coding | `{{GATE2_MODE}}` |
 
 {{GATE_REQUEST_NOTE}}
+<!-- /wizard-managed:gate-modes -->
 
 These are the company defaults chosen at provisioning. The operator may set different modes for a single request in its `studio-request` document. Only the operator changes modes or the authority matrix (`authority-matrix.md`); agents never do.
 

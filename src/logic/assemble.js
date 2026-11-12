@@ -1581,13 +1581,13 @@ export async function assembleCompany({
   }
 
   if (resolvedStudioGates) {
-    bootstrap += `## Studio Decision Gates\n\n`;
+    bootstrap += `## Studio Decision Gates\n\n<!-- wizard-managed:studio-gates -->\n`;
     bootstrap += `- Gate 1 (product direction, before UI/UX prototyping): **${resolvedStudioGates.gate1}**\n`;
     bootstrap += `- Gate 2 (build authorization, before production coding): **${resolvedStudioGates.gate2}**\n`;
     bootstrap += resolvedStudioGates.authority
       ? `- Authority matrix: approved ${resolvedStudioGates.authority.version} by ${resolvedStudioGates.authority.approvedBy} on ${resolvedStudioGates.authority.approvedAt} (\`docs/authority-matrix.md\`)\n\n`
       : `- Authority matrix: draft, not approved. \`delegated\` and \`auto\` are unavailable; every gate is decided by the operator.\n\n`;
-    bootstrap += `Follow \`docs/studio-gates.md\`, \`docs/authority-matrix.md\` and \`docs/studio-workflows.md\`. These gates are instruction-level and recorded through Paperclip approvals and issue documents; they are not platform-enforced unless a blocking Paperclip mechanism is configured and verified for a project. Bootstrap sets up structure only: do not start a Studio workflow until the operator submits a Studio request.\n\n`;
+    bootstrap += `Follow \`docs/studio-gates.md\`, \`docs/authority-matrix.md\` and \`docs/studio-workflows.md\`. These gates are instruction-level and recorded through Paperclip approvals and issue documents; they are not platform-enforced unless a blocking Paperclip mechanism is configured and verified for a project. Bootstrap sets up structure only: do not start a Studio workflow until the operator submits a Studio request.\n<!-- /wizard-managed:studio-gates -->\n\n`;
   }
 
   // --- Provisioning steps ---

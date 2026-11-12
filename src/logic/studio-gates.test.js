@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import {
   normalizeStudioGates,
   resolveEffectiveGates,
+  syncManagedBlocks,
   validateAuthorityApproval,
 } from './studio-gates.js';
 
@@ -88,5 +89,33 @@ describe('resolveEffectiveGates (fail closed)', () => {
     const r = validateAuthorityApproval({ ...approved, approvedBy: 'Op\n| `x` <b>' }, NOW);
     assert.equal(r.valid, true);
     assert.equal(r.authority.approvedBy, 'Op    x   b');
+  });
+});
+
+describe('syncManagedBlocks', () => {
+  const block = (id, body) =>
+    `<!-- wizard-managed:${id} -->\n${body}\n<!-- /wizard-managed:${id} -->`;
+  const generated = `# Matrix\n\n${block('status', '| Status | approved |')}\n\nBody\n\n${block('log', '| v1 |')}\n`;
+
+  it('refreshes stale managed blocks and keeps operator edits outside them', () => {
+    const edited = `# Matrix\n\n${block('status', '| Status | draft |')}\n\nBody with a budget of 500\n\n${block('log', '| draft |')}\n`;
+    const out = syncManagedBlocks(edited, generated);
+    assert.ok(out.includes('| Status | approved |'));
+    assert.ok(out.includes('| v1 |'));
+    assert.ok(out.includes('Body with a budget of 500'));
+    assert.ok(!out.includes('draft'));
+  });
+
+  it('re-inserts a deleted managed block below the title', () => {
+    const out = syncManagedBlocks('# Matrix\n\nOperator text only\n', generated);
+    assert.ok(out.startsWith(`# Matrix\n\n${block('status', '| Status | approved |')}`));
+    assert.ok(out.includes(block('log', '| v1 |')));
+    assert.ok(out.includes('Operator text only'));
+  });
+
+  it('is a no-op for files without managed blocks and safe with $ in content', () => {
+    assert.equal(syncManagedBlocks('plain edit', 'plain'), 'plain edit');
+    const priced = `# M\n\n${block('status', '| Budget | $& $1 |')}\n`;
+    assert.equal(syncManagedBlocks(`# M\n\n${block('status', 'old')}\n`, priced), priced);
   });
 });

@@ -10,7 +10,12 @@ import type { ModuleData, RoleData } from '../types';
 import type { WizardProject } from '../context/WizardContext';
 import { Badge } from './ui/badge';
 import { AgentSetup } from './AgentSetup';
-import { StudioGovernance, studioGovernanceParams } from './StudioGovernance';
+import {
+  StudioGovernance,
+  studioGovernanceParams,
+  studioPreviewFingerprint,
+} from './StudioGovernance';
+import { syncManagedBlocks } from '../../logic/studio-gates.js';
 import { Card, CardContent } from './ui/card';
 import { cn, toPascalCase } from '../lib/utils';
 import {
@@ -712,17 +717,28 @@ export function ConfigReview() {
     dispatch({ type: 'SET_ROLES', roles: [...next] });
   };
 
+  const previewFingerprint = `${repositoryFingerprint}|${studioPreviewFingerprint(state)}`;
   const refreshPreview = useCallback(() => {
     if (!showFiles || loadingFiles) return;
-    if (!previewFiles || lastPreviewRepoFingerprint.current !== repositoryFingerprint) {
-      lastPreviewRepoFingerprint.current = repositoryFingerprint;
+    if (!previewFiles || lastPreviewRepoFingerprint.current !== previewFingerprint) {
+      lastPreviewRepoFingerprint.current = previewFingerprint;
       loadPreview();
     }
-  }, [loadingFiles, previewFiles, repositoryFingerprint, showFiles, loadPreview]);
+  }, [loadingFiles, previewFiles, previewFingerprint, showFiles, loadPreview]);
 
   useEffect(() => {
     refreshPreview();
   }, [refreshPreview]);
+
+  // Keep operator edits, but never let them carry stale gate/authority blocks.
+  useEffect(() => {
+    if (!previewFiles) return;
+    for (const [filePath, edited] of Object.entries(state.fileOverrides)) {
+      const synced = syncManagedBlocks(edited, previewFiles[filePath]);
+      if (synced !== edited)
+        dispatch({ type: 'SET_FILE_OVERRIDE', path: filePath, content: synced });
+    }
+  }, [previewFiles, state.fileOverrides, dispatch]);
 
   const saveRepository = (repo: ReturnType<typeof repositoryProjectFields>) => {
     const base: WizardProject = primaryProject ?? {

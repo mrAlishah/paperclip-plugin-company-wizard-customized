@@ -79,3 +79,31 @@ export function resolveEffectiveGates(requested, authority, now = new Date()) {
     warnings,
   };
 }
+
+const MANAGED_BLOCK = /<!-- wizard-managed:([a-z0-9-]+) -->[\s\S]*?<!-- \/wizard-managed:\1 -->/g;
+
+/**
+ * Refresh the Wizard-managed blocks inside an operator-edited file from freshly
+ * generated content, keeping every edit outside the blocks. A managed block the
+ * operator deleted is re-inserted below the title, so gate state is never stale
+ * or missing in a provisioned file.
+ */
+export function syncManagedBlocks(edited, generated) {
+  if (typeof edited !== 'string' || typeof generated !== 'string') return edited;
+  const fresh = new Map([...generated.matchAll(MANAGED_BLOCK)].map((m) => [m[1], m[0]]));
+  if (fresh.size === 0) return edited;
+  const seen = new Set();
+  let out = edited.replace(MANAGED_BLOCK, (block, id) => {
+    seen.add(id);
+    return fresh.get(id) ?? block;
+  });
+  const missing = [...fresh].filter(([id]) => !seen.has(id)).map(([, block]) => block);
+  if (missing.length > 0) {
+    const insert = `${missing.join('\n\n')}\n\n`;
+    const title = /^# .*\n+/.exec(out);
+    out = title
+      ? out.slice(0, title[0].length) + insert + out.slice(title[0].length)
+      : insert + out;
+  }
+  return out;
+}

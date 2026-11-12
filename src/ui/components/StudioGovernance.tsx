@@ -136,3 +136,15 @@ export function studioGovernanceParams(state: ReturnType<typeof useWizard>) {
     studioAuthority: needsAuthority ? state.studioAuthority : undefined,
   };
 }
+
+/** Changes exactly when the generated gate/authority text would change. */
+export function studioPreviewFingerprint(state: ReturnType<typeof useWizard>) {
+  const { studioGates, studioAuthority } = studioGovernanceParams(state);
+  const effective = resolveEffectiveGates(studioGates, studioAuthority ?? null);
+  return JSON.stringify([
+    effective.gate1,
+    effective.gate2,
+    effective.requested,
+    effective.authority,
+  ]);
+}

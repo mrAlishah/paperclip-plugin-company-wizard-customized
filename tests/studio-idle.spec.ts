@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createTestHarness } from '@paperclipai/plugin-sdk/testing';
@@ -13,7 +13,10 @@ afterEach(() => {
 type Call = { method: string; url: string; body: any };
 
 /** Stateful mock host: enough of the Paperclip API for a full new-company provision. */
-async function provisionStudio(hireStatus: 'pending_approval' | 'idle') {
+async function provisionStudio(
+  hireStatus: 'pending_approval' | 'idle',
+  extra: Record<string, unknown> = {},
+) {
   const tmp = await mkdtemp(join(tmpdir(), 'studio-idle-'));
   const calls: Call[] = [];
   const skillFiles = new Map<string, { content: string; executable?: boolean }>();
@@ -86,8 +89,12 @@ async function provisionStudio(hireStatus: 'pending_approval' | 'idle') {
       selectedModules: preset.modules,
       selectedRoles: preset.roles,
       studioGates: { gate1: 'human', gate2: 'human' },
+      ...extra,
     })) as { error?: string; warnings?: string[]; bootstrapIssueId?: string };
-    return { calls, result, skillFiles };
+    const [companyDir] = await readdir(tmp);
+    const doc = (name: string) => readFile(join(tmp, companyDir, 'docs', name), 'utf-8');
+    const docs = { gates: await doc('studio-gates.md'), matrix: await doc('authority-matrix.md') };
+    return { calls, result, skillFiles, docs };
   } finally {
     await rm(tmp, { recursive: true, force: true });
   }
@@ -129,3 +136,48 @@ describe.each(['pending_approval', 'idle'] as const)(
     });
   },
 );
+
+describe('operator edits made against an older preview', () => {
+  it('keep their text but provision the current gate and authority blocks', async () => {
+    const staleMatrix = [
+      '# Studio Authority Matrix',
+      '',
+      '<!-- wizard-managed:authority-status -->',
+      '| Status | draft — not approved |',
+      '<!-- /wizard-managed:authority-status -->',
+      '',
+      'Operator boundary: 500 USD per sprint',
+      '',
+    ].join('\n');
+    const staleGates = [
+      '# Studio Decision Gates',
+      '',
+      '<!-- wizard-managed:gate-modes -->',
+      '| Gate 1 — Product direction | x | y | `human` |',
+      '<!-- /wizard-managed:gate-modes -->',
+      '',
+      'Operator note kept',
+      '',
+    ].join('\n');
+    const { result, docs, calls } = await provisionStudio('pending_approval', {
+      studioGates: { gate1: 'delegated', gate2: 'human' },
+      studioAuthority: { version: 'v3', approvedBy: 'Op', approvedAt: '2026-01-01', confirmed: true },
+      fileOverrides: {
+        'docs/authority-matrix.md': staleMatrix,
+        'docs/studio-gates.md': staleGates,
+      },
+    });
+    expect(result.error).toBeUndefined();
+    expect(docs.matrix).toContain('| Status | approved |');
+    expect(docs.matrix).toContain('| Version | v3 |');
+    expect(docs.matrix).toContain('Operator boundary: 500 USD per sprint');
+    expect(docs.matrix).not.toContain('draft — not approved');
+    expect(docs.gates).toMatch(/Gate 1 — Product direction .*\| `delegated` \|/);
+    expect(docs.gates).toMatch(/Gate 2 — Build authorization .*\| `human` \|/);
+    expect(docs.gates).toContain('Operator note kept');
+    const bootstrap = calls.find(
+      (c) => c.method === 'POST' && c.url.endsWith('/issues') && /^Bootstrap/.test(c.body.title),
+    );
+    expect(bootstrap?.body.description).toContain('Authority matrix: approved v3 by Op');
+  });
+});
