@@ -37,7 +37,8 @@
     "routineStatus": "paused",
     "ceoHeartbeat": false,
     "bootstrap": "deferred",
-    "issueStatus": "backlog"
+    "issueStatus": "backlog",
+    "hireApproval": "required"
   },
   "studio": {
     "gates": {

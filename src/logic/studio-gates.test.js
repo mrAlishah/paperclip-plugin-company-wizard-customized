@@ -3,8 +3,10 @@ import { describe, it } from 'node:test';
 import {
   normalizeStudioGates,
   resolveEffectiveGates,
+  refreshManagedText,
   syncManagedBlocks,
   validateAuthorityApproval,
+  wrapManagedBlock,
 } from './studio-gates.js';
 
 describe('normalizeStudioGates', () => {
@@ -117,5 +119,57 @@ describe('syncManagedBlocks', () => {
     assert.equal(syncManagedBlocks('plain edit', 'plain'), 'plain edit');
     const priced = `# M\n\n${block('status', '| Budget | $& $1 |')}\n`;
     assert.equal(syncManagedBlocks(`# M\n\n${block('status', 'old')}\n`, priced), priced);
+  });
+});
+
+describe('refreshManagedText (reused bootstrap issue)', () => {
+  const gates = (mode) =>
+    `<!-- wizard-managed:studio-gates -->\nGate 1: ${mode}\n<!-- /wizard-managed:studio-gates -->`;
+  const bootstrap = (dir, mode) =>
+    wrapManagedBlock('bootstrap', `# Bootstrap\n\nFiles: ${dir}\n\n${gates(mode)}\n`);
+
+  it('replaces the stale Wizard block and keeps operator text around it', () => {
+    const first = bootstrap('/companies/Acme', 'human');
+    const edited = `Operator note: start after Monday.\n\n${first}\nOperator footer.\n`;
+    const next = bootstrap('/companies/Acme2', 'delegated');
+    const refreshed = refreshManagedText(edited, next, 'bootstrap');
+    assert.equal(refreshed, `Operator note: start after Monday.\n\n${next}\nOperator footer.\n`);
+    assert.doesNotMatch(refreshed, /companies\/Acme\n/);
+    assert.equal(refreshed.match(/<!-- wizard-managed:studio-gates -->/g).length, 1);
+  });
+
+  it('is idempotent: a second identical run changes nothing', () => {
+    const next = bootstrap('/companies/Acme2', 'human');
+    const once = refreshManagedText(
+      `Note\n${bootstrap('/companies/Acme', 'human')}`,
+      next,
+      'bootstrap',
+    );
+    assert.equal(refreshManagedText(once, next, 'bootstrap'), once);
+    assert.equal(refreshManagedText(next, next, 'bootstrap'), next);
+  });
+
+  it('replaces a block truncated by company export, keeping operator text before it', () => {
+    const next = bootstrap('/companies/Import', 'human');
+    const truncated = `Operator note\n\n<!-- wizard-managed:bootstrap -->\n# Bootstrap\n\nFiles: /companies/Sou`;
+    assert.equal(refreshManagedText(truncated, next, 'bootstrap'), `Operator note\n\n${next}`);
+    assert.equal(
+      refreshManagedText(refreshManagedText(truncated, next, 'bootstrap'), next, 'bootstrap'),
+      `Operator note\n\n${next}`,
+    );
+  });
+
+  it('leaves text without a Wizard block untouched (legacy or operator-owned)', () => {
+    const next = bootstrap('/companies/Acme2', 'human');
+    assert.equal(
+      refreshManagedText(
+        `# Bootstrap\n\nFiles: /companies/Acme\n\n${gates('human')}\n`,
+        next,
+        'bootstrap',
+      ),
+      null,
+    );
+
+    assert.equal(refreshManagedText(undefined, next, 'bootstrap'), null);
   });
 });

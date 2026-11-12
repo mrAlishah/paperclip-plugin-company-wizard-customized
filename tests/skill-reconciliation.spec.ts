@@ -81,6 +81,32 @@ describe('Company Skill reconciliation against list summaries', () => {
     const keys = await provisionCompanySkills(api, company, [skill('backlog-health')], vi.fn());
     expect(keys.get('backlog-health')).toBe(`company/${company}/backlog-health`);
   });
+  it('adopts a skill imported from another company instead of creating a duplicate', async () => {
+    const api = client();
+    const imported = { ...managed('backlog-health'), id: 'imported', key: 'company/source-co/backlog-health' };
+    api.listCompanySkills.mockResolvedValue([
+      imported,
+      // Same slug owned by a different company is never adopted.
+      { ...managed('next-skill'), companyId: 'other-co', key: 'company/other-co/next-skill' },
+    ]);
+    const keys = await provisionCompanySkills(api, company, [skill('backlog-health'), skill('next-skill')], vi.fn());
+    expect(api.createCompanySkill).toHaveBeenCalledTimes(1);
+    expect(api.createCompanySkill).toHaveBeenCalledWith(company, expect.objectContaining({ slug: 'next-skill' }));
+    expect(api.updateCompanySkillFile).toHaveBeenCalledWith(company, 'imported', expect.objectContaining({ path: 'SKILL.md' }));
+    expect(keys.get('backlog-health')).toBe('company/source-co/backlog-health');
+  });
+
+  it('prefers the company-owned key when an imported copy with the same slug also exists', async () => {
+    const api = client();
+    api.listCompanySkills.mockResolvedValue([
+      { ...managed('backlog-health'), id: 'imported', key: 'company/source-co/backlog-health' },
+      managed('backlog-health'),
+    ]);
+    const keys = await provisionCompanySkills(api, company, [skill('backlog-health')], vi.fn());
+    expect(api.createCompanySkill).not.toHaveBeenCalled();
+    expect(keys.get('backlog-health')).toBe(`company/${company}/backlog-health`);
+  });
+
   it('updates an existing managed summary without requiring omitted metadata/markdown', async () => {
     const api = client();
     api.listCompanySkills.mockResolvedValue([managed('backlog-health')]);

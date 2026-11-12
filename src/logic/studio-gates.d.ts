@@ -41,3 +41,5 @@ export function resolveEffectiveGates(
 ): EffectiveStudioGates;
 
 export function syncManagedBlocks(edited: string, generated: string | undefined): string;
+export function wrapManagedBlock(id: string, body: string): string;
+export function refreshManagedText(current: unknown, generated: string, id: string): string | null;

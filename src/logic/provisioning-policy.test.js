@@ -8,6 +8,7 @@ const LEGACY = {
   ceoHeartbeatEnabled: true,
   deferBootstrap: false,
   issueStatus: null,
+  requireHireApproval: false,
 };
 
 describe('resolveProvisioningPolicy', () => {
@@ -34,6 +35,10 @@ describe('resolveProvisioningPolicy', () => {
       ...LEGACY,
       issueStatus: 'backlog',
     });
+    assert.deepEqual(resolveProvisioningPolicy({ provisioning: { hireApproval: 'required' } }), {
+      ...LEGACY,
+      requireHireApproval: true,
+    });
   });
 
   it('ignores unknown or unsafe values instead of guessing', () => {
@@ -44,6 +49,7 @@ describe('resolveProvisioningPolicy', () => {
           ceoHeartbeat: 'off',
           bootstrap: 'later',
           issueStatus: 'done',
+          hireApproval: true,
         },
       }),
       LEGACY,

@@ -36,7 +36,7 @@ const manifest: PaperclipPluginManifestV1 = {
       companiesDir: {
         type: 'string',
         description:
-          'Directory where assembled company workspaces are written. Auto-detected: ~/instances/default/companies in Docker setups, ~/.paperclip/instances/default/companies otherwise. Rarely needs manual override.',
+          "Required. Absolute path of this Paperclip instance's companies directory (for example ~/.paperclip/instances/default/companies, or ~/instances/default/companies in Docker). Use a separate directory for each instance; the Wizard refuses a directory claimed by another instance.",
       },
       templatesPath: {
         type: 'string',

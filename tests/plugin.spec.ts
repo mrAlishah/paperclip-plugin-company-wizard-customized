@@ -552,6 +552,11 @@ describe('company-wizard', () => {
           headers: { 'content-type': 'application/json' },
         });
       }
+      if (url.endsWith('/api/companies/company-existing/agents') && method === 'GET') {
+        return new Response(JSON.stringify([]), {
+          headers: { 'content-type': 'application/json' },
+        });
+      }
       if (url.endsWith('/api/companies/company-existing/projects') && method === 'GET') {
         return new Response(JSON.stringify([]), {
           headers: { 'content-type': 'application/json' },

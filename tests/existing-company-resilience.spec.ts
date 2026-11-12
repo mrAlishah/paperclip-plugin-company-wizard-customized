@@ -131,7 +131,7 @@ describe('existing-company provisioning resilience and operator settings', () =>
           }
           if (url.endsWith('/issues') && method === 'POST') {
             issues.push(body);
-            return json({ id: `issue-${issues.length}` });
+            return json({ id: `issue-${issues.length}`, ...body });
           }
           return json({ id: 'fixture-id', ...body });
         }),

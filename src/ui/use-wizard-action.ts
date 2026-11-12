@@ -13,6 +13,7 @@ const BOARD_ACTIONS = new Set([
   'approve-pending-hires',
   'start-bootstrap',
   'start-provision',
+  'studio-preflight',
 ]);
 
 export function useWizardAction(key: string) {

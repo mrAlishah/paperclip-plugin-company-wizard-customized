@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { createTestHarness } from '@paperclipai/plugin-sdk/testing';
 import manifest from '../src/manifest.js';
 import plugin from '../src/worker.js';
+import { restoreStudioState } from '../src/logic/studio-state.js';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -16,11 +17,16 @@ type Call = { method: string; url: string; body: any };
 async function provisionStudio(
   hireStatus: 'pending_approval' | 'idle',
   extra: Record<string, unknown> = {},
+  host: {
+    company?: Record<string, unknown>;
+    route?: (path: string, method: string, body: any, query: URLSearchParams) => unknown;
+  } = {},
 ) {
   const tmp = await mkdtemp(join(tmpdir(), 'studio-idle-'));
   const calls: Call[] = [];
   const skillFiles = new Map<string, { content: string; executable?: boolean }>();
   let seq = 0;
+  const company: Record<string, unknown> = { id: 'co-1', name: 'Studio', ...host.company };
   const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(input));
     const path = url.pathname;
@@ -33,11 +39,19 @@ async function provisionStudio(
         headers: { 'content-type': 'application/json' },
       });
     const id = () => `id-${++seq}`;
+    const routed = host.route?.(path, method, body, url.searchParams);
+    if (routed !== undefined) return json(routed);
+    if (method === 'GET' && /\/(projects|agents|routines|issues)$/.test(path)) return json([]);
     if (path === '/api/companies' && method === 'GET') return json([]);
     if (path === '/api/instance/settings/experimental')
       return json({ enableIsolatedWorkspaces: false });
     if (path === '/api/companies' && method === 'POST')
       return json({ id: 'co-1', name: 'Studio', issuePrefix: 'STU' }, 201);
+    if (path === '/api/companies/co-1' && method === 'PATCH') {
+      Object.assign(company, body);
+      return json(company);
+    }
+    if (path === '/api/companies/co-1' && method === 'GET') return json(company);
     if (path === '/api/companies/co-1/skills' && method === 'GET') return json([]);
     if (path === '/api/companies/co-1/skills' && method === 'POST') {
       skillFiles.set(`${body.slug}:SKILL.md`, { content: body.markdown });
@@ -63,7 +77,11 @@ async function provisionStudio(
           : { agent: { id: id(), status: 'idle' } },
         201,
       );
-    if (path === '/api/companies/co-1/issues' && method === 'POST') return json({ id: id() }, 201);
+    // Paperclip: "Cannot assign routines to pending approval agents".
+    if (path === '/api/companies/co-1/routines' && method === 'POST' && hireStatus === 'pending_approval' && body.assigneeAgentId)
+      return json({ error: 'Cannot assign routines to pending approval agents', code: 'agent_not_assignable' }, 409);
+    if (path === '/api/companies/co-1/issues' && method === 'POST')
+      return json({ id: id(), companyId: 'co-1', ...body }, 201);
     if (method === 'POST' || method === 'PUT' || method === 'PATCH') return json({ id: id() }, 201);
     return json({ ok: true, id: id() });
   });
@@ -93,7 +111,9 @@ async function provisionStudio(
     })) as { error?: string; warnings?: string[]; bootstrapIssueId?: string };
     const [companyDir] = await readdir(tmp);
     const doc = (name: string) => readFile(join(tmp, companyDir, 'docs', name), 'utf-8');
-    const docs = { gates: await doc('studio-gates.md'), matrix: await doc('authority-matrix.md') };
+    const docs = companyDir
+      ? { gates: await doc('studio-gates.md'), matrix: await doc('authority-matrix.md') }
+      : null;
     return { calls, result, skillFiles, docs };
   } finally {
     await rm(tmp, { recursive: true, force: true });
@@ -111,6 +131,12 @@ describe.each(['pending_approval', 'idle'] as const)(
       const routines = calls.filter((c) => c.method === 'POST' && /\/routines$/.test(c.url));
       expect(routines.length).toBeGreaterThan(0);
       for (const r of routines) expect(r.body.status, r.body.title).toBe('paused');
+      const created = new Set(routines.filter((r) => r.body.assigneeAgentId === undefined).map((r) => r.body.title));
+      if (hireStatus === 'pending_approval') {
+        // Every routine still exists, paused and unassigned, with a warning naming its role.
+        expect(created.size).toBe(5);
+        expect((result.warnings ?? []).filter((w) => /created paused without an assignee/.test(w))).toHaveLength(5);
+      } else expect(created.size).toBe(0);
 
       const hires = calls.filter((c) => c.method === 'POST' && c.url.endsWith('/agent-hires'));
       expect(hires.length).toBe(11);
@@ -133,6 +159,24 @@ describe.each(['pending_approval', 'idle'] as const)(
       expect(skillFiles.get('systematic-debugging:find-polluter.sh')?.executable).toBe(true);
       expect(skillFiles.get('test-driven-development:LICENSE')?.content).toMatch(/MIT License/);
       expect((result.warnings ?? []).filter((w) => /incomplete|Could not reconcile/.test(w))).toEqual([]);
+
+      // Hire approval is required (and confirmed) before the first skill, issue or hire write.
+      const approval = calls.findIndex(
+        (c) => c.method === 'PATCH' && c.url === '/api/companies/co-1' && c.body.requireBoardApprovalForNewAgents === true,
+      );
+      const firstWrite = calls.findIndex(
+        (c) => c.method !== 'GET' && /\/(skills|issues|agent-hires)/.test(c.url),
+      );
+      expect(approval).toBeGreaterThan(-1);
+      expect(approval).toBeLessThan(firstWrite);
+
+      // The Studio state travels with native export as a Board Operations issue document.
+      const stateDoc = calls.find((c) => c.method === 'PUT' && c.url.endsWith('/documents/company-wizard-studio'));
+      const state = restoreStudioState(stateDoc?.body.body);
+      expect(state?.warnings).toEqual([]);
+      expect(state?.gates).toEqual({ gate1: 'human', gate2: 'human' });
+      expect(state?.authority).toBeNull();
+      expect(Object.keys(state?.files ?? {})).toEqual(expect.arrayContaining(['docs/authority-matrix.md', 'docs/studio-gates.md']));
     });
   },
 );
@@ -168,6 +212,7 @@ describe('operator edits made against an older preview', () => {
       },
     });
     expect(result.error).toBeUndefined();
+    if (!docs) throw new Error('no provisioned docs');
     expect(docs.matrix).toContain('| Status | approved |');
     expect(docs.matrix).toContain('| Version | v3 |');
     expect(docs.matrix).toContain('Operator boundary: 500 USD per sprint');
@@ -179,5 +224,118 @@ describe('operator edits made against an older preview', () => {
       (c) => c.method === 'POST' && c.url.endsWith('/issues') && /^Bootstrap/.test(c.body.title),
     );
     expect(bootstrap?.body.description).toContain('Authority matrix: approved v3 by Op');
+  });
+});
+
+describe('Studio hire approval preflight (existing company)', () => {
+  it('refuses a company whose new agents skip board approval, before writing anything', async () => {
+    const { calls, result, docs } = await provisionStudio('idle', { existingCompanyId: 'co-1' });
+    expect(result.error).toMatch(/Require board approval for new agents/);
+    expect(calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.url}`)).toEqual([]);
+    expect(docs).toBeNull();
+  });
+});
+
+describe('existing company with hires awaiting approval', () => {
+  it('is refused before any write, because Paperclip freezes pending agents', async () => {
+    const { calls, result, docs } = await provisionStudio('pending_approval', { existingCompanyId: 'co-1' }, {
+      company: { requireBoardApprovalForNewAgents: true },
+      route: (path, method) =>
+        path === '/api/companies/co-1/agents' && method === 'GET'
+          ? [{ id: 'a-1', name: 'CEO', status: 'pending_approval' }, { id: 'a-2', name: 'QA', status: 'paused' }]
+          : undefined,
+    });
+    expect(result.error).toMatch(/1 agent\(s\) await hire approval \(CEO\)/);
+    expect(calls.filter((c) => c.method !== 'GET')).toEqual([]);
+    expect(docs).toBeNull();
+  });
+});
+
+describe('re-running the Studio on an existing company', () => {
+  const block = (dir: string) =>
+    `<!-- wizard-managed:bootstrap -->\n# Bootstrap\n\nFiles: ${dir}\n<!-- /wizard-managed:bootstrap -->\n`;
+  const manifest = {
+    pluginVersion: '0.0.0',
+    preset: 'studio',
+    modules: [],
+    roles: [],
+    routineTitles: [],
+    generatedFilePaths: {},
+    updatedAt: '2026-11-11T00:00:00Z',
+    bootstrapIssueId: 'boot-1',
+  };
+  const existingHost = (bootstrap: Record<string, unknown>) => ({
+    company: { requireBoardApprovalForNewAgents: true },
+    route: (path: string, method: string) => {
+      if (path === '/api/companies/co-1/issues' && method === 'GET')
+        return [{ id: 'bo-1', companyId: 'co-1', title: 'Board Operations' }];
+      if (path === '/api/issues/bo-1/documents/company-wizard-manifest' && method === 'GET')
+        return { companyId: 'co-1', issueId: 'bo-1', body: JSON.stringify(manifest) };
+      if (path === '/api/issues/boot-1' && method === 'GET') return bootstrap;
+      return undefined;
+    },
+  });
+
+  it('reuses the recorded bootstrap issue and refreshes only the Wizard block', async () => {
+    const description = `Operator note: wait for the budget.\n\n${block('/old/StudioSmoke')}`;
+    const { calls, result } = await provisionStudio(
+      'pending_approval',
+      { existingCompanyId: 'co-1' },
+      existingHost({ id: 'boot-1', identifier: 'STU-3', companyId: 'co-1', status: 'todo', description }),
+    );
+    expect(result.error).toBeUndefined();
+    expect(result.bootstrapIssueId).toBe('boot-1');
+    expect(calls.filter((c) => c.method === 'POST' && /^Bootstrap/.test(c.body?.title ?? ''))).toEqual([]);
+    const patch = calls.find((c) => c.method === 'PATCH' && c.url === '/api/issues/boot-1');
+    expect(patch?.body.description).toMatch(/^Operator note: wait for the budget\.\n\n<!-- wizard-managed:bootstrap -->/);
+    expect(patch?.body.description).not.toContain('/old/StudioSmoke');
+    expect(patch?.body.description).toContain('Studio Decision Gates');
+  });
+
+  it('leaves a bootstrap issue without Wizard markers unchanged and says so', async () => {
+    const { calls, result } = await provisionStudio(
+      'pending_approval',
+      { existingCompanyId: 'co-1' },
+      existingHost({ id: 'boot-1', identifier: 'STU-3', companyId: 'co-1', status: 'todo', description: '# Bootstrap\n\nFiles: /old\n' }),
+    );
+    expect(result.error).toBeUndefined();
+    expect(calls.filter((c) => c.method === 'PATCH' && c.url === '/api/issues/boot-1')).toEqual([]);
+    expect(result.warnings?.join('\n')).toMatch(/STU-3 has no Wizard-managed block/);
+  });
+
+  it('after an import, reuses the imported Wizard-marked bootstrap issue instead of the source one', async () => {
+    const host = existingHost({ id: 'boot-1', companyId: 'source-co', status: 'todo', description: block('/src') });
+    const { calls, result } = await provisionStudio('pending_approval', { existingCompanyId: 'co-1' }, {
+      ...host,
+      route: (path, method, body, query) => {
+        if (path === '/api/companies/co-1/issues' && method === 'GET' && query.get('q') === 'Bootstrap')
+          return [
+            { id: 'plain', companyId: 'co-1', title: 'Bootstrap notes', status: 'todo' },
+            { id: 'boot-imp', companyId: 'co-1', title: 'Bootstrap Source', status: 'todo' },
+          ];
+        if (path === '/api/issues/plain' && method === 'GET')
+          return { id: 'plain', companyId: 'co-1', status: 'todo', description: 'operator notes' };
+        if (path === '/api/issues/boot-imp' && method === 'GET')
+          return { id: 'boot-imp', identifier: 'IMP-3', companyId: 'co-1', status: 'todo', description: block('/src/Source') };
+        return host.route(path, method);
+      },
+    });
+    expect(result.error).toBeUndefined();
+    expect(result.bootstrapIssueId).toBe('boot-imp');
+    expect(calls.filter((c) => c.method === 'POST' && /^Bootstrap/.test(c.body?.title ?? ''))).toEqual([]);
+    const patch = calls.find((c) => c.method === 'PATCH' && c.url === '/api/issues/boot-imp');
+    expect(patch?.body.description).not.toContain('/src/Source');
+    expect(calls.some((c) => c.method === 'PATCH' && /\/issues\/(plain|boot-1)$/.test(c.url))).toBe(false);
+  });
+
+  it('creates a new bootstrap issue when the recorded one is done', async () => {
+    const { calls, result } = await provisionStudio(
+      'pending_approval',
+      { existingCompanyId: 'co-1' },
+      existingHost({ id: 'boot-1', companyId: 'co-1', status: 'done', description: block('/old') }),
+    );
+    expect(result.error).toBeUndefined();
+    expect(result.bootstrapIssueId).not.toBe('boot-1');
+    expect(calls.filter((c) => c.method === 'POST' && /^Bootstrap/.test(c.body?.title ?? '')).length).toBe(1);
   });
 });

@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import {
   getActiveModules,
   STUDIO_GATE_MODES,
@@ -8,6 +9,19 @@ import {
 } from '../context/WizardContext';
 import { resolveEffectiveGates } from '../../logic/studio-gates.js';
 import { Input } from './ui/input';
+import { useWizardAction } from '../use-wizard-action';
+
+interface StudioPreflight {
+  error?: string;
+  hireApprovalError?: string | null;
+  pendingAgentsError?: string | null;
+  restore?: {
+    gates: { gate1: StudioGateMode; gate2: StudioGateMode };
+    authority: StudioAuthorityInput | null;
+    files: Record<string, string>;
+    warnings: string[];
+  } | null;
+}
 
 const GATES = [
   ['gate1', 'Gate 1 — Product direction', 'Before UI/UX prototyping'],
@@ -24,7 +38,35 @@ const MODE_HELP: Record<StudioGateMode, string> = {
 export function StudioGovernance() {
   const state = useWizard();
   const dispatch = useWizardDispatch();
-  if (!getActiveModules(state).some((m) => m.name === 'studio-workflows')) return null;
+  const studioPreflight = useWizardAction('studio-preflight');
+  const [preflight, setPreflight] = useState<StudioPreflight | null>(null);
+  const checkedCompany = useRef('');
+  const isStudio = getActiveModules(state).some((m) => m.name === 'studio-workflows');
+  const companyId = state.existingCompanyId.trim();
+
+  useEffect(() => {
+    if (!isStudio || !companyId || checkedCompany.current === companyId) return;
+    checkedCompany.current = companyId;
+    setPreflight(null);
+    studioPreflight({ existingCompanyId: companyId })
+      .then((result: any) => {
+        setPreflight(result ?? {});
+        const restore = result?.restore;
+        if (!restore) return;
+        // Saved state was checksum- and approval-validated by the worker; operator edits made here win.
+        dispatch({ type: 'SET_STUDIO_GATES', gates: restore.gates });
+        if (restore.authority)
+          dispatch({ type: 'SET_STUDIO_AUTHORITY', authority: restore.authority });
+        for (const [path, content] of Object.entries(restore.files as Record<string, string>)) {
+          if (!(path in state.fileOverrides))
+            dispatch({ type: 'SET_FILE_OVERRIDE', path, content });
+        }
+      })
+      .catch((err: any) => setPreflight({ error: err?.message || String(err) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isStudio, companyId]);
+
+  if (!isStudio) return null;
 
   const gates = state.studioGates;
   const authority = state.studioAuthority;
@@ -114,6 +156,52 @@ export function StudioGovernance() {
           </label>
         </div>
       )}
+      <div className="space-y-1 text-sm" role="status" aria-label="Studio preflight">
+        {!companyId ? (
+          <p>
+            Hire approval: the Wizard turns on <em>Require board approval for new agents</em> for
+            the new company before any hire, so Paperclip verifies (and model-probes) no agent until
+            you approve it.
+          </p>
+        ) : !preflight ? (
+          <p className="text-muted-foreground">Checking the company's hire approval setting…</p>
+        ) : preflight.error ? (
+          <p className="text-destructive">Studio preflight failed: {preflight.error}</p>
+        ) : preflight.hireApprovalError ? (
+          <p className="text-destructive">
+            Provisioning will be refused. {preflight.hireApprovalError}
+          </p>
+        ) : (
+          <p>Hire approval: new agents in this company require board approval.</p>
+        )}
+        {preflight?.pendingAgentsError && (
+          <p className="text-destructive">
+            Provisioning will be refused. {preflight.pendingAgentsError}
+          </p>
+        )}
+        {companyId && preflight?.hireApprovalError === null && (
+          <p className="text-muted-foreground">
+            Re-provisioning changes existing agents' instructions; Paperclip may re-verify those
+            agents, which runs a short model probe on instances with model credentials.
+          </p>
+        )}
+        {preflight?.restore && (
+          <p>
+            Restored the company's saved Studio state: {Object.keys(preflight.restore.files).length}{' '}
+            documents (checksums verified), gates {preflight.restore.gates.gate1}/
+            {preflight.restore.gates.gate2}
+            {preflight.restore.authority
+              ? `, authority matrix ${preflight.restore.authority.version} approved by ${preflight.restore.authority.approvedBy} on ${preflight.restore.authority.approvedAt}`
+              : ''}
+            .
+          </p>
+        )}
+        {preflight?.restore?.warnings.map((warning) => (
+          <p key={warning} className="text-amber-700 dark:text-amber-300">
+            {warning}
+          </p>
+        ))}
+      </div>
       <p className="text-sm" role="status">
         Effective: Gate 1 <strong>{effective.gate1}</strong>, Gate 2{' '}
         <strong>{effective.gate2}</strong>

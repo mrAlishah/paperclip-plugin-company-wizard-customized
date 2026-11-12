@@ -19,6 +19,7 @@ export function resolveProvisioningPolicy(preset) {
     ceoHeartbeatEnabled: p.ceoHeartbeat !== false,
     deferBootstrap: p.bootstrap === 'deferred',
     issueStatus: p.issueStatus === 'backlog' ? 'backlog' : null,
+    requireHireApproval: p.hireApproval === 'required',
   };
 }
 
@@ -28,6 +29,7 @@ export function isIdleProvisioning(policy) {
     (policy.routineStatus ||
       policy.ceoHeartbeatEnabled === false ||
       policy.deferBootstrap ||
-      policy.issueStatus),
+      policy.issueStatus ||
+      policy.requireHireApproval),
   );
 }

@@ -3,6 +3,7 @@ export interface ProvisioningPolicy {
   ceoHeartbeatEnabled: boolean;
   deferBootstrap: boolean;
   issueStatus: 'backlog' | null;
+  requireHireApproval: boolean;
 }
 
 export function resolveProvisioningPolicy(preset: unknown): ProvisioningPolicy;

@@ -107,3 +107,25 @@ export function syncManagedBlocks(edited, generated) {
   }
   return out;
 }
+
+/** Marks `body` as owned by the Wizard so later runs can refresh it without touching text outside. */
+export function wrapManagedBlock(id, body) {
+  return `<!-- wizard-managed:${id} -->\n${String(body).trim()}\n<!-- /wizard-managed:${id} -->\n`;
+}
+
+/**
+ * Refreshes the Wizard-managed block `id` inside `current` (for example a reused
+ * issue description), keeping all text outside it. A block whose end marker is
+ * missing was truncated (Paperclip's company export shortens issue descriptions),
+ * so everything from its start marker is replaced. Returns null when `current`
+ * has no block `id` at all: the Wizard cannot tell its own text from the operator's.
+ */
+export function refreshManagedText(current, generated, id) {
+  if (current === generated) return current;
+  const start = `<!-- wizard-managed:${id} -->`;
+  if (typeof current !== 'string' || !current.includes(start)) return null;
+  if (current.includes(`<!-- /wizard-managed:${id} -->`))
+    return syncManagedBlocks(current, generated);
+  const block = new RegExp(`${start}[\\s\\S]*?<!-- /wizard-managed:${id} -->\\n?`).exec(generated);
+  return block ? current.slice(0, current.indexOf(start)) + block[0] : null;
+}

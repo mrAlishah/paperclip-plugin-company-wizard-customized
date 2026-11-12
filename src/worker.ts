@@ -22,9 +22,17 @@ import { isIdleProvisioning, resolveProvisioningPolicy } from './logic/provision
 import { resolvePaperclipUrl } from './logic/paperclip-url.js';
 import {
   normalizeStudioGates,
+  refreshManagedText,
   resolveEffectiveGates,
   syncManagedBlocks,
+  wrapManagedBlock,
 } from './logic/studio-gates.js';
+import {
+  buildStudioState,
+  encodeStudioState,
+  restoreStudioState,
+  STUDIO_STATE_DOCUMENT_KEY,
+} from './logic/studio-state.js';
 // @ts-ignore
 import { PaperclipClient } from './api/client.js';
 // @ts-ignore — plain JS module, bundled by esbuild
@@ -821,11 +829,6 @@ async function resolveEnableIsolatedWorkspacesFromInstance(
   }
 }
 
-function resolveCompaniesDir(cfg: Record<string, string>): string {
-  if (cfg.companiesDir) return cfg.companiesDir;
-  return path.join(os.homedir(), '.paperclip', 'instances', 'default', 'companies');
-}
-
 function mkdirErrorMessage(err: unknown): string {
   if (err instanceof Error) return err.message;
   return String(err);
@@ -836,50 +839,53 @@ function ensureWritableDir(dir: string): void {
   fs.accessSync(dir, fs.constants.W_OK);
 }
 
-export function resolveWritableCompaniesDir(
-  cfg: Record<string, string>,
-  log?: (msg: string) => void,
-): string {
+export function resolveWritableCompaniesDir(cfg: Record<string, string>): string {
   const configuredDir = typeof cfg.companiesDir === 'string' ? cfg.companiesDir.trim() : '';
-  if (configuredDir) {
-    try {
-      ensureWritableDir(configuredDir);
-      return configuredDir;
-    } catch (err) {
-      throw new Error(
-        `Configured companiesDir is not writable (${configuredDir}): ${mkdirErrorMessage(err)}`,
-      );
+  // The worker cannot see the host's PAPERCLIP_HOME or instance id, so any default would be a guess.
+  if (!configuredDir) {
+    throw new Error(
+      "Set companiesDir in the Company Wizard plugin settings to this Paperclip instance's companies directory (for example ~/.paperclip/instances/<instance-id>/companies). The Wizard cannot detect which instance it runs in and does not write to a guessed default.",
+    );
+  }
+  if (!path.isAbsolute(configuredDir)) {
+    throw new Error(`companiesDir must be an absolute path (got "${configuredDir}").`);
+  }
+  try {
+    ensureWritableDir(configuredDir);
+  } catch (err) {
+    throw new Error(
+      `Configured companiesDir is not writable (${configuredDir}): ${mkdirErrorMessage(err)}`,
+    );
+  }
+  assertCompaniesDirOwner(configuredDir);
+  return configuredDir;
+}
+
+const COMPANIES_DIR_OWNER_FILE = '.company-wizard-instance.json';
+
+/** Binds a companies directory to one plugin install (one Paperclip instance database). */
+function assertCompaniesDirOwner(dir: string): void {
+  const installId = process.env.PAPERCLIP_PLUGIN_ID;
+  if (!installId) return;
+  const ownerFile = path.join(dir, COMPANIES_DIR_OWNER_FILE);
+  let owner: string | undefined;
+  try {
+    owner = JSON.parse(fs.readFileSync(ownerFile, 'utf-8'))?.pluginInstallId;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') {
+      throw new Error(`Cannot read ${ownerFile}: ${mkdirErrorMessage(err)}`);
     }
   }
-
-  // Auto-detect: Docker layout uses ~/instances, NPX layout uses ~/.paperclip/instances
-  const candidates: string[] = [];
-  if (isDockerLayout()) {
-    // Docker: home is /paperclip, layout is ~/instances/default/companies
-    candidates.push(path.join(os.homedir(), 'instances', 'default', 'companies'));
+  if (owner === installId) return;
+  if (owner) {
+    throw new Error(
+      `companiesDir ${dir} belongs to another Paperclip instance (Company Wizard install ${owner}). Use a separate companies directory for each instance. If this instance replaced that install, delete ${ownerFile} and retry.`,
+    );
   }
-  // NPX/local: ~/.paperclip/instances/default/companies
-  candidates.push(resolveCompaniesDir(cfg));
-  // Last resort: OS temp dir
-  candidates.push(path.join(os.tmpdir(), 'paperclip-companies'));
-  const attempted = new Set<string>();
-  let lastError = '';
-
-  for (const candidate of candidates) {
-    if (attempted.has(candidate)) continue;
-    attempted.add(candidate);
-    try {
-      ensureWritableDir(candidate);
-      return candidate;
-    } catch (err) {
-      const message = mkdirErrorMessage(err);
-      lastError = `${candidate}: ${message}`;
-      if (log) log(`⚠ Companies dir unavailable: ${candidate} (${message})`);
-    }
-  }
-
-  throw new Error(
-    `Unable to prepare a writable companies directory. Last attempt failed at ${lastError}`,
+  fs.writeFileSync(
+    ownerFile,
+    `${JSON.stringify({ pluginInstallId: installId }, null, 2)}\n`,
+    'utf-8',
   );
 }
 
@@ -1071,16 +1077,22 @@ export async function provisionCompanySkills(
     if (!Array.isArray(existing)) throw new Error('Invalid company skill list');
     bySlug.clear();
     for (const entry of existing) {
-      // A slug alone can also identify a catalog/repository skill. Only adopt the
-      // exact company key; never overwrite another source or company's content.
+      // A slug alone can also identify a catalog/repository skill. Only adopt this
+      // company's own key, or a company skill this company owns whose key still names
+      // the company it was imported from (Paperclip import keeps the source key).
+      if (typeof entry?.id !== 'string' || !entry.id || typeof entry.slug !== 'string') continue;
+      const ownKey = entry.key === `company/${companyId}/${entry.slug}`;
+      const importedKey =
+        entry.companyId === companyId &&
+        /^company\/[^/]+\/[^/]+$/.test(String(entry.key)) &&
+        String(entry.key).endsWith(`/${entry.slug}`);
       if (
-        typeof entry?.id === 'string' &&
-        entry.id &&
-        typeof entry.slug === 'string' &&
-        entry.key === `company/${companyId}/${entry.slug}` &&
-        (entry.companyId === undefined || entry.companyId === companyId)
+        !(ownKey && (entry.companyId === undefined || entry.companyId === companyId)) &&
+        !importedKey
       )
-        bySlug.set(entry.slug, entry);
+        continue;
+      if (!ownKey && bySlug.has(entry.slug)) continue;
+      bySlug.set(entry.slug, entry);
     }
   };
   try {
@@ -1259,6 +1271,7 @@ export interface WizardManifest {
   generatedFilePaths: Record<string, string[]>;
   routineTitles: string[];
   updatedAt: string;
+  bootstrapIssueId?: string;
 }
 
 function wizardManifestKey(companyId: string) {
@@ -1356,6 +1369,21 @@ export async function writeIssueDocument(
     });
     return true;
   }
+}
+
+/** Paperclip freezes a pending hire's configuration, so a re-run could not update those agents. */
+export function pendingAgentsPreflightError(agents: any): string | null {
+  const pending = (Array.isArray(agents) ? agents : []).filter(
+    (a: any) => a?.status === 'pending_approval',
+  );
+  if (pending.length === 0) return null;
+  return `${pending.length} agent(s) await hire approval (${pending.map((a: any) => a.name).join(', ')}). Paperclip does not allow their configuration to change before approval, so the Wizard cannot update this company yet. Approve or reject those hires in Paperclip, then run the Wizard again.`;
+}
+
+/** Studio hires must wait for board approval: Paperclip runs a model "hello" probe on each hire it verifies. */
+export function hireApprovalPreflightError(company: any): string | null {
+  if (company?.requireBoardApprovalForNewAgents === true) return null;
+  return `Company "${company?.name ?? company?.id ?? 'unknown'}" lets new agents start without board approval, so Paperclip would verify each Studio hire immediately and call its model. Enable "Require board approval for new agents" in the company settings, then run the Wizard again.`;
 }
 
 export async function saveWizardManifest(
@@ -1479,6 +1507,33 @@ async function syncRoutineTrigger({
   }
 }
 
+/**
+ * Paperclip refuses routines assigned to agents awaiting hire approval. A paused,
+ * unassigned routine wakes nobody, so create it unassigned and let the operator
+ * assign the agent when resuming it. Active routines still fail visibly.
+ */
+async function createRoutineAwaitingApproval(
+  client: any,
+  companyId: string,
+  payload: Record<string, any>,
+): Promise<{ routine: any; unassigned: boolean }> {
+  try {
+    return { routine: await client.createRoutine(companyId, payload), unassigned: false };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (
+      payload.status !== 'paused' ||
+      (err as any)?.status !== 409 ||
+      !/agent_not_assignable/.test(message)
+    )
+      throw err;
+    return {
+      routine: await client.createRoutine(companyId, { ...payload, assigneeAgentId: null }),
+      unassigned: true,
+    };
+  }
+}
+
 export async function syncExistingCompanyRoutines({
   client,
   companyId,
@@ -1556,7 +1611,11 @@ export async function syncExistingCompanyRoutines({
         });
         log(`✓ Synced existing routine "${title}"`);
       } else {
-        const created = await client.createRoutine(companyId, payload);
+        const { routine: created, unassigned } = await createRoutineAwaitingApproval(
+          client,
+          companyId,
+          payload,
+        );
         if (routine.schedule && created?.id) {
           await client.createRoutineTrigger(created.id, {
             kind: 'schedule',
@@ -1565,7 +1624,9 @@ export async function syncExistingCompanyRoutines({
           });
         }
         log(
-          `✓ Created missing routine "${title}"${routine.schedule ? ` (${routine.schedule})` : ''}`,
+          unassigned
+            ? `✓ Created missing routine "${title}" paused without an assignee: its agent awaits hire approval. Assign it when you resume the routine.`
+            : `✓ Created missing routine "${title}"${routine.schedule ? ` (${routine.schedule})` : ''}`,
         );
       }
     } catch (err) {
@@ -2602,6 +2663,40 @@ const plugin = definePlugin({
     // falls back to PaperclipClient HTTP for operations the SDK doesn't support
     // yet (company creation, agent creation).
     // Returns { ..., logs } on success or { error, logs } on failure — never throws.
+    // Read-only Studio checks for an existing company: hire approval and any saved Studio state to restore.
+    registerAction('studio-preflight', async (params) => {
+      try {
+        // Not `companyId`: the host fills that param with the launching company.
+        const companyId =
+          typeof params.existingCompanyId === 'string' ? params.existingCompanyId.trim() : '';
+        if (!companyId) return { error: 'existingCompanyId is required.' };
+        const cfg = ((await ctx.config.get()) ?? {}) as Record<string, string>;
+        const client = await connectSharedClient(cfg);
+        const company = await client.getCompany(companyId);
+        let restore = null;
+        const issues = await client.listIssues(companyId, { q: 'Board Operations', limit: 100 });
+        for (const issue of Array.isArray(issues) ? issues : []) {
+          if (issue.companyId !== companyId || issue.title !== 'Board Operations') continue;
+          try {
+            const document = await client.getIssueDocument(issue.id, STUDIO_STATE_DOCUMENT_KEY);
+            if (document?.companyId === companyId && document?.issueId === issue.id) {
+              restore = restoreStudioState(document.body);
+            }
+          } catch (error) {
+            if ((error as any)?.status !== 404) throw error;
+          }
+          if (restore) break;
+        }
+        return {
+          hireApprovalError: hireApprovalPreflightError(company),
+          pendingAgentsError: pendingAgentsPreflightError(await client.listAgents(companyId)),
+          restore,
+        };
+      } catch (err) {
+        return { error: err instanceof Error ? err.message : String(err) };
+      }
+    });
+
     registerAction('start-provision', async (params) => {
       const logs: string[] = [];
       const warnings: string[] = [];
@@ -2684,6 +2779,26 @@ const plugin = definePlugin({
         const client = await connectSharedClient(cfg);
         log('Connected.');
 
+        if (existingCompanyId) {
+          const pendingError = pendingAgentsPreflightError(
+            await client.listAgents(existingCompanyId),
+          );
+          if (pendingError) {
+            log(`✗ ${pendingError}`);
+            return { error: pendingError, logs };
+          }
+        }
+        if (provisioningPolicy.requireHireApproval && existingCompanyId) {
+          const preflightError = hireApprovalPreflightError(
+            await client.getCompany(existingCompanyId),
+          );
+          if (preflightError) {
+            log(`✗ ${preflightError}`);
+            return { error: preflightError, logs };
+          }
+          log('✓ Hire preflight: new agents in this company require board approval.');
+        }
+
         // Resolve git identity from board session (fall back to Paperclip Bootstrap)
         const gitIdentity = {
           name: client.boardUserName || null,
@@ -2691,7 +2806,7 @@ const plugin = definePlugin({
         };
 
         // Step 3: Assemble files on disk
-        const outputDir = resolveWritableCompaniesDir(cfg, log);
+        const outputDir = resolveWritableCompaniesDir(cfg);
         log('Assembling company workspace...');
 
         const companyDescription =
@@ -2804,7 +2919,9 @@ const plugin = definePlugin({
           createdCompany = true;
           log(`✓ Company "${companyName}" created`);
 
-          log('Keeping company hire policy as configured (board approvals may be required).');
+          if (!provisioningPolicy.requireHireApproval) {
+            log('Keeping company hire policy as configured (board approvals may be required).');
+          }
         }
 
         // Steps 6-7 are wrapped so we can delete only newly-created companies on partial failure.
@@ -2822,6 +2939,15 @@ const plugin = definePlugin({
         let existingByTemplateRole = new Map<string, any>();
         let routines: any[] = [];
         try {
+          if (createdCompany && provisioningPolicy.requireHireApproval) {
+            // Paperclip verifies (and model-probes) each hire as soon as it needs no approval.
+            await client.updateCompany(companyId, { requireBoardApprovalForNewAgents: true });
+            const preflightError = hireApprovalPreflightError(await client.getCompany(companyId));
+            if (preflightError) throw new Error(preflightError);
+            log(
+              '✓ New company requires board approval for new agents; no hire is verified before you approve it.',
+            );
+          }
           allRoleNames = [...(assembleResult.allRoles ?? [])].filter(Boolean).sort();
 
           log('Provisioning company skills...');
@@ -3324,7 +3450,7 @@ const plugin = definePlugin({
               const assigneeAgentId =
                 !role || role === 'ceo' ? ceoAgentId : (teamAgentIds[role] ?? ceoAgentId);
               try {
-                const createdRoutine = await client.createRoutine(companyId, {
+                const routinePayload = {
                   title,
                   description: routine.description,
                   assigneeAgentId,
@@ -3335,7 +3461,12 @@ const plugin = definePlugin({
                     : {}),
                   concurrencyPolicy: routineConcurrencyPolicy(routine),
                   catchUpPolicy: routine.catchUpPolicy || 'skip_missed',
-                });
+                };
+                const { routine: createdRoutine, unassigned } = await createRoutineAwaitingApproval(
+                  client,
+                  companyId,
+                  routinePayload,
+                );
                 if (routine.schedule && createdRoutine?.id) {
                   await client.createRoutineTrigger(createdRoutine.id, {
                     kind: 'schedule',
@@ -3343,9 +3474,15 @@ const plugin = definePlugin({
                     timezone: 'UTC',
                   });
                 }
-                log(
-                  `✓ Routine "${title}" created${routine.schedule ? ` (${routine.schedule})` : ''}`,
-                );
+                if (unassigned) {
+                  const warning = `Routine "${title}" was created paused without an assignee because its agent (${!role || role === 'ceo' ? 'CEO' : formatRoleName(role)}) awaits hire approval. Assign that agent when you resume the routine.`;
+                  warnings.push(warning);
+                  log(`✓ ${warning}`);
+                } else {
+                  log(
+                    `✓ Routine "${title}" created${routine.schedule ? ` (${routine.schedule})` : ''}`,
+                  );
+                }
               } catch (err) {
                 log(
                   `⚠ Could not create routine "${title}": ${err instanceof Error ? err.message : String(err)}`,
@@ -3371,23 +3508,75 @@ const plugin = definePlugin({
           // Paperclip master correctly scopes SDK host calls to the launching company,
           // so ctx.issues.create({ companyId: B }) is denied when A !== B.
           // BOOTSTRAP.md IS the bootstrap issue — read it directly.
-          const bootstrapDescription = fs.readFileSync(
-            path.join(companyDir, 'BOOTSTRAP.md'),
-            'utf-8',
+          // The marked block lets a re-run refresh the Wizard's text and keep the operator's.
+          const bootstrapDescription = wrapManagedBlock(
+            'bootstrap',
+            fs.readFileSync(path.join(companyDir, 'BOOTSTRAP.md'), 'utf-8'),
           );
 
           log('Creating bootstrap task for CEO...');
           // Idle provisioning reuses the governed deferral: an unassigned issue
           // cannot wake the CEO until the explicit "Start bootstrap" action.
           const deferBootstrap = ceoPendingApproval || provisioningPolicy.deferBootstrap;
-          const issue = await client.createIssue(companyId, {
+          let issue: any = null;
+          if (existingManifest?.bootstrapIssueId) {
+            try {
+              const prior = await client.getIssue(existingManifest.bootstrapIssueId);
+              if (prior?.companyId === companyId && !['done', 'cancelled'].includes(prior.status)) {
+                issue = prior;
+              }
+            } catch {
+              // A deleted or inaccessible bootstrap issue is replaced below.
+            }
+          }
+          if (!issue && existingCompanyId) {
+            // An imported company's manifest names the source company's issue; find the
+            // Wizard-marked bootstrap issue that was imported with it.
+            const open =
+              (
+                await client.listIssues(companyId, { q: 'Bootstrap', limit: 100 }).catch(() => [])
+              ).filter?.(
+                (c: any) =>
+                  c?.companyId === companyId &&
+                  /^Bootstrap /.test(c.title ?? '') &&
+                  !['done', 'cancelled'].includes(c.status),
+              ) ?? [];
+            for (const candidate of open) {
+              const full = await client.getIssue(candidate.id).catch(() => null);
+              if (String(full?.description ?? '').includes('<!-- wizard-managed:bootstrap -->')) {
+                issue = full;
+                break;
+              }
+            }
+          }
+          issue ??= await client.createIssue(companyId, {
             title: `Bootstrap ${company.name || companyName}`,
             description: bootstrapDescription,
             ...(deferBootstrap ? {} : { assigneeAgentId: ceoAgentId }),
             status: 'todo',
           });
           bootstrapIssue = issue as { id: string; identifier?: string };
-          log(`✓ Bootstrap task created: ${bootstrapIssue.identifier || bootstrapIssue.id}`);
+          const bootstrapRef = bootstrapIssue.identifier || bootstrapIssue.id;
+          if (typeof issue.description === 'string' && issue.description === bootstrapDescription) {
+            log(`✓ Bootstrap task ready: ${bootstrapRef}`);
+          } else {
+            // Reused (manifest or Paperclip's open-title de-duplication). Issue PATCH has no
+            // revision precondition, so read the latest text right before the write.
+            const current = (await client.getIssue(bootstrapIssue.id))?.description;
+            const refreshed = refreshManagedText(current, bootstrapDescription, 'bootstrap');
+            if (refreshed === null) {
+              const warning = `Bootstrap issue ${bootstrapRef} has no Wizard-managed block (an older Wizard created it, or its marker was removed); its description was left unchanged and may reference an earlier workspace. Compare it with ${path.join(companyDir, 'BOOTSTRAP.md')}.`;
+              warnings.push(warning);
+              log(`⚠ ${warning}`);
+            } else if (refreshed !== current) {
+              await client.updateIssue(bootstrapIssue.id, { description: refreshed });
+              log(
+                `✓ Bootstrap task reused and refreshed: ${bootstrapRef} (text outside the Wizard block kept)`,
+              );
+            } else {
+              log(`✓ Bootstrap task reused (already current): ${bootstrapRef}`);
+            }
+          }
           if (deferBootstrap) {
             await writeIssueDocument(client, bootstrapIssue.id, 'company-wizard-bootstrap', {
               title: 'Deferred bootstrap assignment',
@@ -3462,13 +3651,16 @@ const plugin = definePlugin({
 
         // Persist wizard manifest so future updates can diff against it
         try {
-          const wizardManifest = buildWizardManifest({
-            presetName: selectedPreset?.name ?? null,
-            selectedModules: effectiveModules,
-            selectedRoleNames: allRoleNames,
-            assembleResult,
-            initialRoutines: routines,
-          });
+          const wizardManifest = {
+            ...buildWizardManifest({
+              presetName: selectedPreset?.name ?? null,
+              selectedModules: effectiveModules,
+              selectedRoleNames: allRoleNames,
+              assembleResult,
+              initialRoutines: routines,
+            }),
+            bootstrapIssueId: bootstrapIssue!.id,
+          };
           await saveWizardManifest(ctx.state, companyId, wizardManifest, {
             client,
             issueId: boardOperationsIssue!.id,
@@ -3478,6 +3670,36 @@ const plugin = definePlugin({
           log(
             `⚠ Could not save wizard manifest: ${manifestErr instanceof Error ? manifestErr.message : String(manifestErr)}`,
           );
+        }
+
+        if (effectiveModules.includes('studio-workflows') && boardOperationsIssue) {
+          // Native company export keeps issue documents but not docs/, so the Studio state travels here.
+          try {
+            const docsDir = path.join(companyDir, 'docs');
+            const docs: Record<string, string> = {};
+            for (const name of fs.existsSync(docsDir) ? fs.readdirSync(docsDir) : []) {
+              if (name.endsWith('.md'))
+                docs[`docs/${name}`] = fs.readFileSync(path.join(docsDir, name), 'utf-8');
+            }
+            const studioState = buildStudioState(studioGates, docs);
+            const written = await writeIssueDocument(
+              client,
+              boardOperationsIssue.id,
+              STUDIO_STATE_DOCUMENT_KEY,
+              {
+                title: 'Company Wizard Studio state',
+                format: 'markdown',
+                body: encodeStudioState(studioState),
+              },
+            );
+            log(
+              `✓ Studio state ${written ? 'saved' : 'unchanged'} (${Object.keys(studioState.files).length} documents, gates ${studioGates.gate1}/${studioGates.gate2}${studioState.authority ? `, authority ${studioState.authority.version}` : ''})`,
+            );
+          } catch (stateErr) {
+            const warning = `Could not save the Studio state document; an exported copy of this company will need its gates and documents re-entered: ${stateErr instanceof Error ? stateErr.message : String(stateErr)}`;
+            warnings.push(warning);
+            log(`⚠ ${warning}`);
+          }
         }
 
         // Governance cleanup: create review issues for retired template roles
