@@ -99,7 +99,7 @@ Requires Node **24.11+**, matching the current Paperclip SDK/shared runtime requ
 ## Why Company Wizard?
 
 - 🗣️ **Describe it, don't configure it.** AI mode reads a plain-language brief and picks the right preset, modules, and roles for you. Manual mode is there for the steps you want to control yourself.
-- 🧩 **Composable, not monolithic.** 15 curated presets layered from 27 modules and 17 roles. Mix and match freely — modules add skills, tasks, and heartbeat logic to the roles that are present, and degrade gracefully when they're not.
+- 🧩 **Composable, not monolithic.** 16 curated presets layered from 29 modules and 17 roles. Mix and match freely — modules add skills, tasks, and heartbeat logic to the roles that are present, and degrade gracefully when they're not.
 - 🤝 **Works from day one with a single CEO.** Every capability has an owner chain. Add a specialist and responsibilities shift to them automatically; leave one out and the next-best person — ultimately the CEO — steps in. No setup ever leaves a gap.
 - ✏️ **Review and edit before anything ships.** Preview every generated file, tweak a persona, workflow, or the repository setup inline on the review screen, then provision.
 - 🚀 **Real end-to-end provisioning.** Not just scaffolded files — it creates the company, CEO, goals, projects, and backlog in Paperclip via the API. Target a brand-new or existing company, with a fresh local or existing external Git repo.
@@ -228,6 +228,7 @@ Presets are curated starting points that bundle a set of modules and optional ro
 | **`repo-maintenance`** | triage, codebase-onboarding, dependency-management, release-management, github-repo, pr-review, backlog, auto-assign, stall-detection + Code Reviewer + PO | Maintain an existing repository |
 | **`build-game`** | game-design, tech-stack, github-repo, backlog, auto-assign, stall-detection + Game Designer + Game Artist + Audio Designer | Build a game from idea to release |
 | **`launch-pack`** | vision-workshop, market-analysis, competitive-intel, brand-identity, tech-stack, architecture-plan, launch-mvp, github-repo, backlog, auto-assign, stall-detection + CTO + CMO | Full executive team launch: strategy, tech, and marketing from day one |
+| **`studio`** | studio-workflows, superpowers-engineering, market-analysis, security-audit, documentation, codebase-onboarding, dependency-management, release-management, github-repo, pr-review, backlog, auto-assign, stall-detection + CTO + PO + UX + UI + QA + Security + Code Reviewer + DevOps + Technical Writer | Opt-in AI-Native Product Engineering Studio master company. Provisioned idle: routines paused, CEO timer heartbeat off, bootstrap waits for **Start bootstrap**, agent issues start in `backlog` |
 
 > **`fast`** is for a single engineer — multiple engineers without review will cause conflicts.
 >
@@ -309,6 +310,8 @@ Modules are composable capabilities you layer on top of the base team. Each modu
 | **`build-api`** | REST API: schema design, endpoints, auth, documentation | Engineer designs and implements |
 | **`ci-cd`** | Continuous integration and deployment pipeline | Primary owner sets up CI/CD |
 | **`monitoring`** | Observability, alerting, health checks | Primary owner sets up monitoring |
+| **`superpowers-engineering`** | Opt-in. Pinned [obra/superpowers](https://github.com/obra/superpowers) 7.0.1 skills (TDD, systematic debugging, verification before completion, receiving code review) for delivery roles, with support files and provenance. Paperclip stays the only orchestrator | — |
+| **`studio-workflows`** | Opt-in. Three single-owner Studio workflows (New Idea → MVP, Existing Repository/Fork, Stabilization and Modernization) with Gate 1/Gate 2 decision modes (default `human`) | Operator submits a Studio request |
 
 <details>
 <summary><strong>Module details</strong></summary>

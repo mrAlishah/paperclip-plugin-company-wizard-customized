@@ -3,9 +3,9 @@
 ## Done
 
 - Shared skills system — deduplicate primary skills, role-specific overrides only when genuinely different
-- 27 modules: vision-workshop, market-analysis, hiring-review, tech-stack, architecture-plan, github-repo, pr-review, lean-delivery, backlog, auto-assign, stall-detection, brand-identity, user-testing, ci-cd, monitoring, competitive-intel, documentation, security-audit, accessibility, website-relaunch, build-api, launch-mvp, codebase-onboarding, triage, dependency-management, release-management, game-design
+- 29 modules: vision-workshop, market-analysis, hiring-review, tech-stack, architecture-plan, github-repo, pr-review, lean-delivery, backlog, auto-assign, stall-detection, brand-identity, user-testing, ci-cd, monitoring, competitive-intel, documentation, security-audit, accessibility, website-relaunch, build-api, launch-mvp, codebase-onboarding, triage, dependency-management, release-management, game-design, superpowers-engineering, studio-workflows
 - 16 optional roles: product-owner, engineer, code-reviewer, ui-designer, ux-researcher, cto, cmo, devops, qa, technical-writer, security-engineer, customer-success, game-designer, level-designer, game-artist, audio-designer
-- 15 presets: fast, quality, rad, startup, research, full, secure, gtm, content, launch-mvp, build-api, website-relaunch, repo-maintenance, build-game, launch-pack
+- 16 presets: fast, quality, rad, startup, research, full, secure, gtm, content, launch-mvp, build-api, website-relaunch, repo-maintenance, build-game, launch-pack, studio
 - Template catalogue in README
 - Special characters in company names (stripped in PascalCase)
 - `dangerouslySkipPermissions` default for claude_local agents

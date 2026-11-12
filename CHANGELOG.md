@@ -4,6 +4,15 @@ All notable changes to the Company Wizard plugin are documented here.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- Opt-in idle provisioning: a preset may declare `provisioning` to create routines paused, turn off the CEO timer heartbeat (explicit wakes still work), keep the bootstrap unassigned until **Start bootstrap**, and describe agent issues in `backlog`. Existing-company syncs pause only newly created routines and keep each existing routine's status. Presets without the key behave as before.
+- Pinned multi-file external skills under `templates/external-skills/<source>/`, with per-file sha256 pins in `source.json`. Modules reference them through `externalSkills` with explicit roles. Content that fails integrity checks is skipped. Provisioning writes support files next to `SKILL.md` and repairs missing or stale ones.
+- `superpowers-engineering` module (opt-in): obra/superpowers 7.0.1 `test-driven-development`, `systematic-debugging`, `verification-before-completion` and `receiving-code-review` for delivery roles, with the MIT license, provenance and a Paperclip adapter section that keeps Paperclip the only orchestrator.
+- `studio-workflows` module and `studio` preset (opt-in): an AI-Native Product Engineering Studio master company with three single-owner workflows, a CEO orchestration skill, a CTO technical-design skill, and Gate 1/Gate 2 modes (`human`, `delegated`, `auto`; default `human`). Modes come from the preset, can be overridden per gate with the `studioGates` provisioning parameter, and are documented as instruction-level, not platform-enforced.
+
 ## [0.8.4] - 2026-11-11
 
 ### Fixed
