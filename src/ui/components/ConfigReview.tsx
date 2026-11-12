@@ -10,6 +10,7 @@ import type { ModuleData, RoleData } from '../types';
 import type { WizardProject } from '../context/WizardContext';
 import { Badge } from './ui/badge';
 import { AgentSetup } from './AgentSetup';
+import { StudioGovernance, studioGovernanceParams } from './StudioGovernance';
 import { Card, CardContent } from './ui/card';
 import { cn, toPascalCase } from '../lib/utils';
 import {
@@ -622,6 +623,7 @@ export function ConfigReview() {
         goals: state.goals.length > 0 ? state.goals : undefined,
         projects: state.projects.length > 0 ? state.projects : undefined,
         issues: state.issues.length > 0 ? state.issues : undefined,
+        ...studioGovernanceParams(state),
       })) as { files: Record<string, string>; error?: string };
       if (result.error) {
         setPreviewError(result.error);
@@ -642,6 +644,8 @@ export function ConfigReview() {
     state.goals,
     state.projects,
     state.issues,
+    state.studioGates,
+    state.studioAuthority,
     previewFilesAction,
   ]);
 
@@ -736,6 +740,7 @@ export function ConfigReview() {
   return (
     <>
       <AgentSetup />
+      <StudioGovernance />
       <Card>
         <CardContent className="divide-y p-0">
           {/* Company name — editable when creating; read-only (the existing company) on update */}

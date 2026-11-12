@@ -17,7 +17,7 @@ import {
 import { routineConcurrencyPolicy, routineTitle, routineUsesProjectWorkspace } from './routines.js';
 import { isIdleProvisioning } from './provisioning-policy.js';
 import { loadExternalSkill } from './external-skills.js';
-import { normalizeStudioGates } from './studio-gates.js';
+import { resolveEffectiveGates } from './studio-gates.js';
 import {
   normalizeExecutionWorkspacePolicy,
   executionWorkspacePolicyFields,
@@ -708,18 +708,36 @@ export async function assembleCompany({
   }
 
   // studio-workflows ships docs/studio-gates.md with gate-mode placeholders.
+  // Callers pass resolveEffectiveGates() output; raw modes are resolved here
+  // without authority, so delegated/auto fail closed to human.
   const resolvedStudioGates = moduleNames.includes('studio-workflows')
-    ? normalizeStudioGates(studioGates)
+    ? studioGates?.requested
+      ? studioGates
+      : resolveEffectiveGates(studioGates, null)
     : null;
-  const studioGatesDoc = join(companyDir, 'docs', 'studio-gates.md');
-  if (resolvedStudioGates && (await exists(studioGatesDoc))) {
-    const text = await readFile(studioGatesDoc, 'utf-8');
-    await writeFile(
-      studioGatesDoc,
-      text
-        .replaceAll('{{GATE1_MODE}}', resolvedStudioGates.gate1)
-        .replaceAll('{{GATE2_MODE}}', resolvedStudioGates.gate2),
-    );
+  if (resolvedStudioGates) {
+    const { gate1, gate2, requested, authority } = resolvedStudioGates;
+    const values = {
+      GATE1_MODE: gate1,
+      GATE2_MODE: gate2,
+      GATE_REQUEST_NOTE:
+        requested.gate1 === gate1 && requested.gate2 === gate2
+          ? 'Requested and effective modes match.'
+          : `Requested at provisioning: Gate 1 \`${requested.gate1}\`, Gate 2 \`${requested.gate2}\`. A gate without an approved authority matrix failed closed to \`human\`.`,
+      AUTHORITY_STATUS: authority ? 'approved' : 'draft — not approved',
+      AUTHORITY_VERSION: authority?.version ?? 'draft',
+      AUTHORITY_APPROVED_BY: authority?.approvedBy ?? '—',
+      AUTHORITY_APPROVED_AT: authority?.approvedAt ?? '—',
+    };
+    for (const doc of ['studio-gates.md', 'authority-matrix.md']) {
+      const docPath = join(companyDir, 'docs', doc);
+      if (!(await exists(docPath))) continue;
+      const text = await readFile(docPath, 'utf-8');
+      await writeFile(
+        docPath,
+        text.replace(/\{\{([A-Z0-9_]+)\}\}/g, (match, key) => values[key] ?? match),
+      );
+    }
   }
 
   const skillRuntimeContract = `\n\n${WIZARD_SKILL_MARKER}
@@ -1565,8 +1583,11 @@ export async function assembleCompany({
   if (resolvedStudioGates) {
     bootstrap += `## Studio Decision Gates\n\n`;
     bootstrap += `- Gate 1 (product direction, before UI/UX prototyping): **${resolvedStudioGates.gate1}**\n`;
-    bootstrap += `- Gate 2 (build authorization, before production coding): **${resolvedStudioGates.gate2}**\n\n`;
-    bootstrap += `Follow \`docs/studio-gates.md\` and \`docs/studio-workflows.md\`. These gates are instruction-level and recorded through Paperclip approvals and issue documents; they are not platform-enforced unless a blocking Paperclip mechanism is configured and verified for a project. Bootstrap sets up structure only: do not start a Studio workflow until the operator submits a Studio request.\n\n`;
+    bootstrap += `- Gate 2 (build authorization, before production coding): **${resolvedStudioGates.gate2}**\n`;
+    bootstrap += resolvedStudioGates.authority
+      ? `- Authority matrix: approved ${resolvedStudioGates.authority.version} by ${resolvedStudioGates.authority.approvedBy} on ${resolvedStudioGates.authority.approvedAt} (\`docs/authority-matrix.md\`)\n\n`
+      : `- Authority matrix: draft, not approved. \`delegated\` and \`auto\` are unavailable; every gate is decided by the operator.\n\n`;
+    bootstrap += `Follow \`docs/studio-gates.md\`, \`docs/authority-matrix.md\` and \`docs/studio-workflows.md\`. These gates are instruction-level and recorded through Paperclip approvals and issue documents; they are not platform-enforced unless a blocking Paperclip mechanism is configured and verified for a project. Bootstrap sets up structure only: do not start a Studio workflow until the operator submits a Studio request.\n\n`;
   }
 
   // --- Provisioning steps ---

@@ -24,7 +24,7 @@ At Gate 1 and Gate 2, follow `studio-gates.md` exactly:
 - Prepare a decision packet on the parent issue: linked artifacts, proposed scope, risks, estimated cost and effort, open questions.
 - Write the executive decision brief in Persian, with a short English summary.
 - `human` mode: request a first-class Paperclip approval or interaction from the board operator, then end the run. Do not poll and do not proceed until the decision is recorded.
-- `delegated` or `auto` mode: decide only inside the approved, versioned authority matrix recorded in `studio-request`. Without a matrix, or outside its limits, treat the gate as `human`.
+- `delegated` or `auto` mode: decide only when `authority-matrix.md` shows Status `approved` and `studio-request` records the same version, and only inside its scope, boundaries and escalation rules. An unset boundary means zero. In any other case, or when in doubt, treat the gate as `human`.
 - Record every decision as an issue document `gate-1-decision` or `gate-2-decision`: mode, decider, inputs, approved scope, conditions, risks.
 
 You never change gate modes, grant yourself authority, or approve scope beyond the recorded decision. Irreversible, external-facing, sensitive, security or material budget actions always escalate to the operator.

@@ -5,6 +5,8 @@ export interface PresetData {
   modules?: string[];
   roles?: string[];
   constraints?: string[];
+  provisioning?: Record<string, unknown>;
+  studio?: { gates?: { gate1?: string; gate2?: string } };
 }
 
 export interface ModuleData {

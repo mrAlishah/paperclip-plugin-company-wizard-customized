@@ -6,11 +6,14 @@ import { describe, expect, it } from 'vitest';
 import { assembleCompany } from '../src/logic/assemble.js';
 // @ts-ignore plain JS loader
 import { resolveProvisioningPolicy } from '../src/logic/provisioning-policy.js';
+import { normalizeStudioGates, resolveEffectiveGates } from '../src/logic/studio-gates.js';
 
 const templatesDir = resolve('templates');
 const readJson = async (rel: string) => JSON.parse(await readFile(join(templatesDir, rel), 'utf-8'));
 
-async function assembleStudio(studioGates?: Record<string, string>) {
+const APPROVED = { version: 'v1', approvedBy: 'Operator', approvedAt: '2026-11-01', confirmed: true };
+
+async function assembleStudio(studioGates?: Record<string, string>, authority?: unknown) {
   const preset = await readJson('presets/studio/preset.meta.json');
   const outputDir = await mkdtemp(join(tmpdir(), 'studio-preset-'));
   const result = await assembleCompany({
@@ -20,7 +23,10 @@ async function assembleStudio(studioGates?: Record<string, string>) {
     moduleNames: preset.modules,
     extraRoleNames: preset.roles,
     provisioningPolicy: resolveProvisioningPolicy(preset),
-    studioGates: { ...preset.studio.gates, ...studioGates },
+    studioGates: resolveEffectiveGates(
+      normalizeStudioGates(preset.studio.gates, studioGates),
+      authority,
+    ),
   });
   const read = (rel: string) => readFile(join(result.companyDir, rel), 'utf-8');
   return { preset, outputDir, result, read };
@@ -58,12 +64,34 @@ describe('studio preset', () => {
     }
   });
 
-  it('configures Gate 1 and Gate 2 independently', async () => {
-    const { outputDir, read } = await assembleStudio({ gate1: 'delegated' });
+  it('configures Gate 1 and Gate 2 independently with an approved authority matrix', async () => {
+    const { outputDir, read } = await assembleStudio({ gate1: 'delegated' }, APPROVED);
     try {
       const gatesDoc = await read('docs/studio-gates.md');
       expect(gatesDoc).toMatch(/Gate 1 — Product direction .*\| `delegated` \|/);
       expect(gatesDoc).toMatch(/Gate 2 — Build authorization .*\| `human` \|/);
+      const matrix = await read('docs/authority-matrix.md');
+      expect(matrix).toContain('| Status | approved |');
+      expect(matrix).toContain('| Version | v1 |');
+      expect(matrix).toContain('| Approved by | Operator |');
+      expect(matrix).not.toMatch(/\{\{[A-Z0-9_]+\}\}/);
+      expect(await read('BOOTSTRAP.md')).toContain('Authority matrix: approved v1 by Operator');
+    } finally {
+      await rm(outputDir, { recursive: true, force: true });
+    }
+  });
+
+  it('fails closed to human when delegated/auto lack an approved authority matrix', async () => {
+    const { outputDir, read } = await assembleStudio({ gate1: 'delegated', gate2: 'auto' });
+    try {
+      const gatesDoc = await read('docs/studio-gates.md');
+      expect(gatesDoc).toMatch(/Gate 1 — Product direction .*\| `human` \|/);
+      expect(gatesDoc).toMatch(/Gate 2 — Build authorization .*\| `human` \|/);
+      expect(gatesDoc).toContain('Requested at provisioning: Gate 1 `delegated`, Gate 2 `auto`');
+      expect(gatesDoc).not.toMatch(/\{\{[A-Z0-9_]+\}\}/);
+      const matrix = await read('docs/authority-matrix.md');
+      expect(matrix).toContain('| Status | draft — not approved |');
+      expect(await read('BOOTSTRAP.md')).toContain('Authority matrix: draft, not approved');
     } finally {
       await rm(outputDir, { recursive: true, force: true });
     }

@@ -4,6 +4,7 @@ import { useWizardAction as usePluginAction } from '../../use-wizard-action';
 import { Loader2, Settings, AlertTriangle, RotateCcw } from 'lucide-react';
 import { Button } from '../ui/button';
 import { getPluginSettingsUrl } from '../../lib/utils';
+import { studioGovernanceParams } from '../StudioGovernance';
 
 function isConfigError(error: string): boolean {
   return /authenticat|PAPERCLIP_EMAIL|PAPERCLIP_PASSWORD|paperclipEmail|paperclipPassword|credentials|unauthorized|forbidden/i.test(
@@ -45,6 +46,7 @@ export function StepProvision() {
       allRoles,
       fileOverrides: Object.keys(state.fileOverrides).length > 0 ? state.fileOverrides : undefined,
       existingCompanyId: state.existingCompanyId.trim() || undefined,
+      ...studioGovernanceParams(state),
     })
       .then((result: any) => {
         // Action returns result directly with logs

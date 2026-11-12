@@ -19,7 +19,7 @@ import { resolveExistingProjects, projectPolicyChanges } from './logic/existing-
 // @ts-ignore — plain JS module, bundled by esbuild
 import { isNewerVersion } from './logic/version.js';
 import { isIdleProvisioning, resolveProvisioningPolicy } from './logic/provisioning-policy.js';
-import { normalizeStudioGates } from './logic/studio-gates.js';
+import { normalizeStudioGates, resolveEffectiveGates } from './logic/studio-gates.js';
 // @ts-ignore
 import { PaperclipClient } from './api/client.js';
 // @ts-ignore — plain JS module, bundled by esbuild
@@ -1810,7 +1810,10 @@ const plugin = definePlugin({
         ]);
         const selectedPreset = presets.find((p: any) => p.name === params.presetName) || null;
         const provisioningPolicy = resolveProvisioningPolicy(selectedPreset);
-        const studioGates = normalizeStudioGates(selectedPreset?.studio?.gates, params.studioGates);
+        const studioGates = resolveEffectiveGates(
+          normalizeStudioGates(selectedPreset?.studio?.gates, params.studioGates),
+          params.studioAuthority,
+        );
         const effectiveModules = resolveEffectiveModules(
           selectedPreset,
           allModules,
@@ -1934,7 +1937,10 @@ const plugin = definePlugin({
         );
         const selectedPreset = presets.find((p: any) => p.name === params.presetName) || null;
         const provisioningPolicy = resolveProvisioningPolicy(selectedPreset);
-        const studioGates = normalizeStudioGates(selectedPreset?.studio?.gates, params.studioGates);
+        const studioGates = resolveEffectiveGates(
+          normalizeStudioGates(selectedPreset?.studio?.gates, params.studioGates),
+          params.studioAuthority,
+        );
         const effectiveModules = resolveEffectiveModules(
           selectedPreset,
           allModules,
@@ -2573,7 +2579,10 @@ const plugin = definePlugin({
         );
         const selectedPreset = presets.find((p: any) => p.name === params.presetName) || null;
         const provisioningPolicy = resolveProvisioningPolicy(selectedPreset);
-        const studioGates = normalizeStudioGates(selectedPreset?.studio?.gates, params.studioGates);
+        const studioGates = resolveEffectiveGates(
+          normalizeStudioGates(selectedPreset?.studio?.gates, params.studioGates),
+          params.studioAuthority,
+        );
         const effectiveModules = resolveEffectiveModules(
           selectedPreset,
           allModules,
