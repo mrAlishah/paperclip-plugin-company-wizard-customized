@@ -621,7 +621,7 @@ Configure the plugin via **Settings → Plugins → Company Wizard** in the Pape
 
 | Field | Required | Description |
 | --- | --- | --- |
-| `companiesDir` | No | Where assembled company workspaces are written. Defaults to `~/.paperclip/instances/default/companies`. Override for Docker setups. |
+| `companiesDir` | Yes | Absolute path of this instance's companies directory, where assembled company workspaces are written (for example `~/.paperclip/instances/default/companies`, or `~/instances/default/companies` in Docker). The Wizard does not guess it, and refuses a directory already bound to another Paperclip instance. |
 | `templatesPath` | No | Existing operator-managed template root, not a download destination. Overrides `templatesRepoUrl`; never populated or overwritten by refresh. Leave empty to use bundled templates or a custom GitHub source. |
 | `templatesRepoUrl` | No | Custom GitHub tree URL opts into a source-specific remote cache. The official default uses bundled templates. Refresh explicitly before preview to update a custom source. |
 | `paperclipUrl` | No | Paperclip instance URL. Defaults to `http://localhost:3100` or `PAPERCLIP_PUBLIC_URL` env var. |

@@ -15,6 +15,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Studio decision-gate selectors (Gate 1 and Gate 2, default `human`) on the shared review step for the manual and AI paths. `delegated` and `auto` apply only with a complete, confirmed, past-dated operator approval of the versioned `docs/authority-matrix.md`; otherwise the gate fails closed to `human` at provisioning.
 - `studio-product-definition` (Product Owner) and `studio-prototyping` (UI Designer) skills for the PRD and prototype that feed the two gates.
 - `docs/STUDIO.md`: capabilities, role ownership, enabling, gate configuration, safe activation, limitations, live verification steps, and Persian operator guidance.
+- Studio state document (`company-wizard-studio` on Board Operations): gate modes, the authority approval bound to the SHA-256 of the provisioned matrix, and every `docs/*.md` file with its checksum, base64-encoded. Paperclip's company export carries it; on **Update existing company** the Wizard validates it and restores gates, approval and documents. Files that fail their checksum are dropped, and delegated/auto gates restore as human unless the approval still matches the matrix.
+- Studio preflight on the review step: shows whether new hires need board approval, whether agents await approval, and what saved Studio state was restored.
 
 ### Fixed
 
@@ -25,6 +27,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The worker no longer assumes Paperclip runs on `http://localhost:3100`. Without `paperclipUrl`/`PAPERCLIP_PUBLIC_URL` it targets the origin of the Paperclip UI that invoked the action, checks that the target runs this plugin install, and fails visibly otherwise. Stored legacy credentials require an explicit `paperclipUrl`, and browser board keys go only to the configured URL or the UI's own origin.
 - Studio previews reload when Gate 1/Gate 2 or a valid authority approval changes. Gate and authority text sits in `wizard-managed` blocks that are refreshed inside operator edits, in the UI and again at provisioning, so the shown and provisioned files agree.
 - Re-running the wizard on an existing company no longer fails with 409 on current Paperclip: existing decision-log and hiring-plan documents are kept, and the wizard manifest and bootstrap binding are updated against their current revision. Unchanged skills no longer receive a category write on every run.
+- `companiesDir` is required and must be absolute; the Wizard no longer falls back to `~/.paperclip/instances/default/companies` (or a temp dir). A marker file binds each directory to one plugin install, so a second Paperclip instance cannot write into another instance's directory.
+- The Studio preset never lets Paperclip verify (and model-probe) a hire before approval: a company the Wizard creates gets **Require board approval for new agents** before any skill, issue or hire, and an existing company without it is refused before any write.
+- Existing-company runs are refused before any write while agents await hire approval, since Paperclip freezes their configuration (previously the run failed midway with a misleading instructions-bundle error).
+- Paused routines whose agent awaits hire approval are created unassigned with a warning naming the role, instead of failing with `agent_not_assignable`.
+- Re-runs reuse the bootstrap issue recorded in the manifest (or, after an import, the imported Wizard-marked one) and refresh only its `wizard-managed:bootstrap` block, keeping operator text outside it; a block truncated by company export is replaced. Descriptions without the marker are left unchanged with a warning.
+- Re-runs on an imported company adopt the imported company skills (whose keys still name the source company) instead of creating duplicates, and restore support-file executable bits.
 
 ## [0.8.4] - 2026-11-11
 
