@@ -1,0 +1,48 @@
+{
+  "name": "studio",
+  "description": "AI-Native Product Engineering Studio (opt-in master company). Idle until the operator submits a request, then runs New Idea → MVP, Existing Repository/Fork → Development, or Existing Source Code → Stabilization and Modernization with single-owner phases, Superpowers engineering discipline, and two independently configurable decision gates that default to human approval. Routines are created paused, the CEO timer heartbeat is off, and bootstrap waits for an explicit Start.",
+  "constraints": [
+    "Idle by default: no product code, scheduled research or backlog execution until the operator explicitly activates the company and submits a Studio request.",
+    "Gate 1 (product direction) and Gate 2 (build authorization) default to human approval; only the operator changes gate modes or the authority matrix.",
+    "Paperclip is the only orchestrator for assignment, review stages, worktrees, approvals, merge and deployment."
+  ],
+  "roles": [
+    "cto",
+    "product-owner",
+    "ux-researcher",
+    "ui-designer",
+    "engineer",
+    "qa",
+    "security-engineer",
+    "code-reviewer",
+    "devops",
+    "technical-writer"
+  ],
+  "modules": [
+    "studio-workflows",
+    "superpowers-engineering",
+    "market-analysis",
+    "security-audit",
+    "documentation",
+    "github-repo",
+    "pr-review",
+    "codebase-onboarding",
+    "dependency-management",
+    "release-management",
+    "backlog",
+    "auto-assign",
+    "stall-detection"
+  ],
+  "provisioning": {
+    "routineStatus": "paused",
+    "ceoHeartbeat": false,
+    "bootstrap": "deferred",
+    "issueStatus": "backlog"
+  },
+  "studio": {
+    "gates": {
+      "gate1": "human",
+      "gate2": "human"
+    }
+  }
+}

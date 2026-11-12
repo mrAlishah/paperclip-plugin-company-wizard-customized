@@ -19,6 +19,7 @@ import { resolveExistingProjects, projectPolicyChanges } from './logic/existing-
 // @ts-ignore — plain JS module, bundled by esbuild
 import { isNewerVersion } from './logic/version.js';
 import { isIdleProvisioning, resolveProvisioningPolicy } from './logic/provisioning-policy.js';
+import { normalizeStudioGates } from './logic/studio-gates.js';
 // @ts-ignore
 import { PaperclipClient } from './api/client.js';
 // @ts-ignore — plain JS module, bundled by esbuild
@@ -1775,6 +1776,7 @@ const plugin = definePlugin({
         ]);
         const selectedPreset = presets.find((p: any) => p.name === params.presetName) || null;
         const provisioningPolicy = resolveProvisioningPolicy(selectedPreset);
+        const studioGates = normalizeStudioGates(selectedPreset?.studio?.gates, params.studioGates);
         const effectiveModules = resolveEffectiveModules(
           selectedPreset,
           allModules,
@@ -1818,6 +1820,7 @@ const plugin = definePlugin({
           presetRoutines: presetBootstrapData.routines,
           presetLabels: presetBootstrapData.labels,
           provisioningPolicy,
+          studioGates,
           enableIsolatedWorktrees: await resolveEnableIsolatedWorkspacesFromInstance(cfg),
           enableEnrichedPersonas: true,
           outputDir: tmpDir,
@@ -1897,6 +1900,7 @@ const plugin = definePlugin({
         );
         const selectedPreset = presets.find((p: any) => p.name === params.presetName) || null;
         const provisioningPolicy = resolveProvisioningPolicy(selectedPreset);
+        const studioGates = normalizeStudioGates(selectedPreset?.studio?.gates, params.studioGates);
         const effectiveModules = resolveEffectiveModules(
           selectedPreset,
           allModules,
@@ -1933,6 +1937,7 @@ const plugin = definePlugin({
           presetRoutines: presetBootstrapData.routines,
           presetLabels: presetBootstrapData.labels,
           provisioningPolicy,
+          studioGates,
           enableIsolatedWorktrees,
           enableEnrichedPersonas: true,
           outputDir: tmpDir,
@@ -2534,6 +2539,7 @@ const plugin = definePlugin({
         );
         const selectedPreset = presets.find((p: any) => p.name === params.presetName) || null;
         const provisioningPolicy = resolveProvisioningPolicy(selectedPreset);
+        const studioGates = normalizeStudioGates(selectedPreset?.studio?.gates, params.studioGates);
         const effectiveModules = resolveEffectiveModules(
           selectedPreset,
           allModules,
@@ -2541,6 +2547,13 @@ const plugin = definePlugin({
         );
         const goals = collectGoals(selectedPreset, allModules, new Set(effectiveModules));
         const presetBootstrapData = collectPresetBootstrapData(selectedPreset);
+
+        if (isIdleProvisioning(provisioningPolicy)) {
+          log(
+            `Idle provisioning (preset "${selectedPreset?.name}"): routines ${provisioningPolicy.routineStatus ?? 'active'}, CEO timer heartbeat ${provisioningPolicy.ceoHeartbeatEnabled ? 'on' : 'off'}, bootstrap ${provisioningPolicy.deferBootstrap ? 'deferred until Start' : 'assigned'}.`,
+          );
+        }
+        for (const warning of studioGates.warnings) log(`⚠ ${warning}`);
 
         // Step 2: Connect to Paperclip API early to resolve user identity for git commits.
         // Reuses the session established by the preceding check-auth / preview actions
@@ -2591,6 +2604,7 @@ const plugin = definePlugin({
           presetRoutines: presetBootstrapData.routines,
           presetLabels: presetBootstrapData.labels,
           provisioningPolicy,
+          studioGates,
           enableIsolatedWorktrees,
           enableEnrichedPersonas,
           gitUserName: gitIdentity.name || undefined,

@@ -12,6 +12,7 @@ import { skillSlug, humanizeSkillName, buildCompanySkillSet } from './resolve.js
 import { routineConcurrencyPolicy, routineTitle, routineUsesProjectWorkspace } from './routines.js';
 import { isIdleProvisioning } from './provisioning-policy.js';
 import { loadExternalSkill } from './external-skills.js';
+import { normalizeStudioGates } from './studio-gates.js';
 import {
   normalizeExecutionWorkspacePolicy,
   executionWorkspacePolicyFields,
@@ -697,6 +698,21 @@ export async function assembleCompany({
         );
       }
     }
+  }
+
+  // studio-workflows ships docs/studio-gates.md with gate-mode placeholders.
+  const resolvedStudioGates = moduleNames.includes('studio-workflows')
+    ? normalizeStudioGates(studioGates)
+    : null;
+  const studioGatesDoc = join(companyDir, 'docs', 'studio-gates.md');
+  if (resolvedStudioGates && (await exists(studioGatesDoc))) {
+    const text = await readFile(studioGatesDoc, 'utf-8');
+    await writeFile(
+      studioGatesDoc,
+      text
+        .replaceAll('{{GATE1_MODE}}', resolvedStudioGates.gate1)
+        .replaceAll('{{GATE2_MODE}}', resolvedStudioGates.gate2),
+    );
   }
 
   const skillRuntimeContract = `\n\n## Runtime scope and document locations
@@ -1537,6 +1553,13 @@ export async function assembleCompany({
       bootstrap += `- Create every agent-owned issue below with \`status: "${provisioningPolicy.issueStatus}"\`. Move one to \`todo\` only when an operator request (and any applicable gate) authorizes that work.\n`;
     }
     bootstrap += `\n`;
+  }
+
+  if (resolvedStudioGates) {
+    bootstrap += `## Studio Decision Gates\n\n`;
+    bootstrap += `- Gate 1 (product direction, before UI/UX prototyping): **${resolvedStudioGates.gate1}**\n`;
+    bootstrap += `- Gate 2 (build authorization, before production coding): **${resolvedStudioGates.gate2}**\n\n`;
+    bootstrap += `Follow \`docs/studio-gates.md\` and \`docs/studio-workflows.md\`. These gates are instruction-level and recorded through Paperclip approvals and issue documents; they are not platform-enforced unless a blocking Paperclip mechanism is configured and verified for a project. Bootstrap sets up structure only: do not start a Studio workflow until the operator submits a Studio request.\n\n`;
   }
 
   // --- Provisioning steps ---

@@ -1,0 +1,22 @@
+{
+  "name": "studio-workflows",
+  "description": "AI-Native Product Engineering Studio workflows: New Idea → MVP, Existing Repository/Fork → Development, Existing Source Code → Stabilization and Modernization. Single-owner phases, explicit hand-offs, and two independently configurable decision gates that default to human approval. Work starts only from an operator request. Opt-in; used by the studio preset.",
+  "capabilities": [
+    {
+      "skill": "studio-orchestration",
+      "owners": ["ceo"]
+    },
+    {
+      "skill": "studio-technical-design",
+      "owners": ["cto", "engineer", "ceo"]
+    }
+  ],
+  "issues": [
+    {
+      "title": "Submit a Studio request",
+      "assignTo": "user",
+      "priority": "medium",
+      "description": "The studio is idle until you submit a request here. In a comment, state: (1) the workflow — New Idea → MVP, Existing Repository/Fork → Development, or Existing Source Code → Stabilization and Modernization; (2) the idea, repository URL/fork, or source location; (3) goals, constraints, budget and deadlines; (4) Gate 1 and Gate 2 modes for this request if they differ from docs/studio-gates.md (human, delegated or auto); (5) for delegated or auto modes, the approved authority matrix (version, allowed decisions, scope and risk limits). Then assign this issue to the CEO to start the workflow. Only the operator may change gate modes or the authority matrix."
+    }
+  ]
+}
