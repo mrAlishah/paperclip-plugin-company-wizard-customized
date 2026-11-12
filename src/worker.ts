@@ -13,7 +13,7 @@ import manifest from './manifest.js';
 // @ts-ignore — plain JS modules, bundled by esbuild
 import { assembleCompany, toPascalCase } from './logic/assemble.js';
 // @ts-ignore — plain JS module, bundled by esbuild
-import { ensureSkillFrontmatter } from './logic/resolve.js';
+import { ensureSkillFrontmatter, WIZARD_SKILL_MARKER } from './logic/resolve.js';
 // @ts-ignore — plain JS modules, bundled by esbuild
 import { resolveExistingProjects, projectPolicyChanges } from './logic/existing-projects.js';
 // @ts-ignore — plain JS module, bundled by esbuild
@@ -987,17 +987,40 @@ export async function provisionCompanySkills(
     options.onWarning?.(message);
   };
   // Multi-file skills: support files sit next to SKILL.md in the managed skill.
-  const writeSupportFiles = async (
-    skillId: string,
-    files: Array<{ path: string; content: string; executable?: boolean }>,
-  ) => {
+  type SupportFile = { path: string; content: string; executable?: boolean };
+  const readSkillFile = async (skillId: string, filePath: string) => {
+    try {
+      return await client.getCompanySkillFile(companyId, skillId, filePath);
+    } catch (err) {
+      if ((err as { status?: number })?.status === 404) return null;
+      throw err;
+    }
+  };
+  const fileMatches = (current: any, file: SupportFile) =>
+    !!current &&
+    current.encoding !== 'base64' &&
+    current.content === file.content &&
+    (typeof current.executable !== 'boolean' || current.executable === Boolean(file.executable));
+  // Only the pinned bundle paths are compared and written; files an operator
+  // added to the skill are never touched. Every write is read back and verified.
+  const syncSupportFiles = async (skillId: string, files: SupportFile[]) => {
+    let written = 0;
     for (const file of files) {
+      if (fileMatches(await readSkillFile(skillId, file.path), file)) continue;
       await client.updateCompanySkillFile(companyId, skillId, {
         path: file.path,
         content: file.content,
-        executable: file.executable,
+        executable: Boolean(file.executable),
       });
+      written += 1;
+      if (!fileMatches(await readSkillFile(skillId, file.path), file)) {
+        throw Object.assign(
+          new Error(`support file "${file.path}" did not match its pinned content after writing`),
+          { incompleteSkill: true },
+        );
+      }
     }
+    return written;
   };
   const refreshInventory = async () => {
     const existing = await client.listCompanySkills(companyId);
@@ -1055,7 +1078,7 @@ export async function provisionCompanySkills(
           if (skill.files?.length) {
             if (typeof created?.id !== 'string' || !created.id)
               throw new Error('Created skill has no id for its support files');
-            await writeSupportFiles(created.id, skill.files);
+            await syncSupportFiles(created.id, skill.files);
           }
           log(
             `✓ Created company skill "${skill.slug}"${skill.files?.length ? ` with ${skill.files.length} support file(s)` : ''}`,
@@ -1074,38 +1097,40 @@ export async function provisionCompanySkills(
       slugToKey.set(skill.slug, found.key);
       // Current Paperclip list summaries omit metadata and markdown. Recognize
       // their public sourceType/editable fields, while retaining older full rows.
+      // Host-managed skills (current Paperclip) are adopted only when their SKILL.md
+      // carries the Wizard marker; any other same-slug skill is user-managed.
+      const hostManaged = found.sourceType === 'managed' && found.editable === true;
       const editableManaged =
         found.editable !== false &&
         !found.forkedFromSkillId &&
         !found.metadata?.forkedFromSkillId &&
-        (found.metadata?.sourceKind === 'managed_local' ||
+        (hostManaged ||
+          found.metadata?.sourceKind === 'managed_local' ||
           (found.sourceType === 'local_path' && found.editable === true));
       if (!editableManaged) {
         warn(
-          `Kept existing company skill "${skill.slug}" unchanged: it is read-only, forked, or its managed source could not be verified.`,
+          `Kept existing company skill "${skill.slug}" unchanged: it is read-only, forked, or its managed source could not be verified.${skill.files?.length ? ' Its support files were not verified.' : ''}`,
+        );
+        continue;
+      }
+      const detail =
+        hostManaged || skill.files?.length
+          ? await client.getCompanySkill(companyId, found.id)
+          : null;
+      const currentMarkdown = detail ? detail.markdown : found.markdown;
+      if (hostManaged && !String(currentMarkdown ?? '').includes(WIZARD_SKILL_MARKER)) {
+        warn(
+          `Kept existing company skill "${skill.slug}" unchanged: it has no Company Wizard marker, so it is treated as user-managed.`,
         );
         continue;
       }
       let updated = false;
       if (skill.files?.length) {
-        // Support files first: SKILL.md embeds the bundle hash, so a failed file
-        // write leaves SKILL.md stale and the next run retries the whole bundle.
-        const detail = await client.getCompanySkill(companyId, found.id);
-        const present = new Set(
-          Array.isArray(detail?.fileInventory)
-            ? detail.fileInventory.map((entry: any) => entry?.path)
-            : [],
-        );
-        const pending =
-          (detail?.markdown ?? '') !== markdown
-            ? skill.files
-            : skill.files.filter((file) => !present.has(file.path));
-        if (pending.length > 0) {
-          await writeSupportFiles(found.id, pending);
-          updated = true;
-        }
+        // Support files first: SKILL.md embeds the bundle hash, so an interrupted
+        // sync leaves SKILL.md stale and the next run retries the whole bundle.
+        if ((await syncSupportFiles(found.id, skill.files)) > 0) updated = true;
       }
-      if ((found.markdown ?? '') !== markdown) {
+      if ((currentMarkdown ?? '') !== markdown) {
         await client.updateCompanySkillFile(companyId, found.id, {
           path: 'SKILL.md',
           content: markdown,
@@ -1158,6 +1183,14 @@ export async function provisionCompanySkills(
         }
       }
       const detail = typeof status === 'number' ? ` (HTTP ${status})` : '';
+      if ((err as { incompleteSkill?: boolean })?.incompleteSkill) {
+        // Never assign a skill whose required support files could not be verified.
+        slugToKey.delete(skill.slug);
+        warn(
+          `Company skill "${skill.slug}" is incomplete: ${(err as Error).message}. It was not assigned to agents; re-run provisioning after fixing the skill.`,
+        );
+        continue;
+      }
       warn(
         `Could not reconcile company skill "${skill.slug}"${detail}. Continuing with other skills and provisioning steps; any verified existing skill was retained.`,
       );

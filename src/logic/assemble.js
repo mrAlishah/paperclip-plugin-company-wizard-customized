@@ -8,7 +8,12 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { join } from 'node:path';
-import { skillSlug, humanizeSkillName, buildCompanySkillSet } from './resolve.js';
+import {
+  skillSlug,
+  humanizeSkillName,
+  buildCompanySkillSet,
+  WIZARD_SKILL_MARKER,
+} from './resolve.js';
 import { routineConcurrencyPolicy, routineTitle, routineUsesProjectWorkspace } from './routines.js';
 import { isIdleProvisioning } from './provisioning-policy.js';
 import { loadExternalSkill } from './external-skills.js';
@@ -680,8 +685,10 @@ export async function assembleCompany({
       try {
         loaded = await loadExternalSkill(templatesDir, entry.source, entry.skill);
       } catch (err) {
-        onProgress(`! external skill ${label} skipped: ${err.message}`);
-        continue;
+        // A module-required skill must never be provisioned incomplete or unverified.
+        throw new Error(
+          `Module "${moduleName}" requires external skill ${label}, which failed verification: ${err.message}`,
+        );
       }
       for (const roleName of roles) {
         skillRecords.push({
@@ -715,7 +722,7 @@ export async function assembleCompany({
     );
   }
 
-  const skillRuntimeContract = `\n\n## Runtime scope and document locations
+  const skillRuntimeContract = `\n\n${WIZARD_SKILL_MARKER}
 
 - Apply this skill to your assigned issue, active review stage, or explicitly assigned routine-run. Ongoing/on-heartbeat instructions are not permission to scan unrelated queues or create duplicate work; perform one bounded pass and exit when no owned action remains.
 - Resolve shipped company reference documents through your generated AGENTS.md **Shared Documentation** links, relative to that instruction file, not the shell CWD or installed skill directory. This applies to git-workflow.md, pr-conventions.md, lean-delivery.md and shipped template documents, including existence checks for \`docs/lean-delivery.md\` when selecting the review policy.

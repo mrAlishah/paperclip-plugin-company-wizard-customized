@@ -103,3 +103,49 @@ describe('loadExternalSkill integrity and path safety', () => {
     await assert.rejects(loadExternalSkill(TEMPLATES, 'missing-source', 'x'), /source/i);
   });
 });
+
+describe('loadExternalSkill pinned permissions and license', () => {
+  async function withSource(mutate) {
+    const dir = await mkdtemp(join(tmpdir(), 'ext-skill-pin-'));
+    await cp(join(TEMPLATES, 'external-skills'), join(dir, 'external-skills'), { recursive: true });
+    const sourcePath = join(dir, 'external-skills/superpowers/source.json');
+    const source = JSON.parse(await readFile(sourcePath, 'utf-8'));
+    mutate(source);
+    await writeFile(sourcePath, JSON.stringify(source));
+    return dir;
+  }
+
+  it('marks only pinned paths executable', async () => {
+    const dir = await withSource((s) => {
+      s.executable = [];
+    });
+    try {
+      const dbg = await loadExternalSkill(dir, 'superpowers', 'systematic-debugging');
+      assert.equal(dbg.files.find((f) => f.path === 'find-polluter.sh').executable, false);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects an executable that is not pinned and a source without a pinned license', async () => {
+    const unpinned = await withSource((s) => {
+      s.executable = ['skills/systematic-debugging/evil.sh'];
+    });
+    const unlicensed = await withSource((s) => {
+      delete s.files.LICENSE;
+    });
+    try {
+      await assert.rejects(
+        loadExternalSkill(unpinned, 'superpowers', 'systematic-debugging'),
+        /not pinned/,
+      );
+      await assert.rejects(
+        loadExternalSkill(unlicensed, 'superpowers', 'receiving-code-review'),
+        /LICENSE/,
+      );
+    } finally {
+      await rm(unpinned, { recursive: true, force: true });
+      await rm(unlicensed, { recursive: true, force: true });
+    }
+  });
+});

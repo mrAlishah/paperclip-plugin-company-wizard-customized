@@ -115,6 +115,9 @@ export function hashSkillContent(markdown) {
 }
 
 /** Paperclip stores these records as SKILL.md, which Codex requires to start with YAML frontmatter. */
+/** Heading the assembler appends to every generated skill; identifies Wizard-managed content. */
+export const WIZARD_SKILL_MARKER = '## Runtime scope and document locations';
+
 export function ensureSkillFrontmatter(slug, description, markdown) {
   const content = String(markdown);
   if (/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/.test(content)) return content;

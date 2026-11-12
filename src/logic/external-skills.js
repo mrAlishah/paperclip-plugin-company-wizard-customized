@@ -41,10 +41,16 @@ export async function loadExternalSkill(templatesDir, sourceName, skillName) {
   if (!skillPaths.includes(`${prefix}SKILL.md`)) {
     throw new Error(`External skill "${sourceName}/${skillName}" is not pinned`);
   }
-  const licensePath = pins.LICENSE ? ['LICENSE'] : [];
+  if (!pins.LICENSE) throw new Error(`External skill source "${sourceName}" has no pinned LICENSE`);
+  const licensePath = ['LICENSE'];
+  // Only pinned paths may carry the executable bit; nothing is inferred from a suffix.
+  const executable = new Set(Array.isArray(source.executable) ? source.executable : []);
+  for (const rel of executable) {
+    if (!pins[rel]) throw new Error(`Executable "${rel}" in "${sourceName}" is not pinned`);
+  }
 
   const read = async (rel) => {
-    if (rel.split('/').some((part) => part === '..' || part === '')) {
+    if (/[\\\0]/.test(rel) || rel.split('/').some((part) => ['', '.', '..'].includes(part))) {
       throw new Error(`Invalid pinned path "${rel}"`);
     }
     const content = await readFile(join(sourceDir, rel), 'utf-8');
@@ -58,12 +64,12 @@ export async function loadExternalSkill(templatesDir, sourceName, skillName) {
   const files = [];
   for (const rel of [...skillPaths.filter((p) => p !== `${prefix}SKILL.md`), ...licensePath]) {
     const path = rel.startsWith(prefix) ? rel.slice(prefix.length) : rel;
-    files.push({ path, content: await read(rel), executable: path.endsWith('.sh') });
+    files.push({ path, content: await read(rel), executable: executable.has(rel) });
   }
 
   const bundleHash = sha256(
     [`${prefix}SKILL.md`, ...skillPaths.filter((p) => p !== `${prefix}SKILL.md`), ...licensePath]
-      .map((rel) => `${rel}\0${pins[rel]}`)
+      .map((rel) => `${rel}\0${pins[rel]}\0${executable.has(rel) ? 'x' : '-'}`)
       .join('\n'),
   );
   const markdown =

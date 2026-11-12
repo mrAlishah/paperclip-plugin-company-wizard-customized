@@ -18,65 +18,121 @@ const SKILL = {
   files: FILES,
 };
 
-describe('multi-file Company Skill provisioning', () => {
-  it('writes every support file after creating a skill, preserving the executable bit', async () => {
-    const client = {
-      listCompanySkills: vi.fn().mockResolvedValue([]),
-      createCompanySkill: vi
-        .fn()
-        .mockResolvedValue({ id: 'sk-1', key: 'company/co/systematic-debugging' }),
-      updateCompanySkillFile: vi.fn().mockResolvedValue({}),
-    };
-    const keys = await provisionCompanySkills(client, 'co', [SKILL], vi.fn());
-    expect(keys.get('systematic-debugging')).toBe('company/co/systematic-debugging');
-    expect(client.updateCompanySkillFile.mock.calls.map(([, id, body]) => [id, body])).toEqual([
-      ['sk-1', { path: 'helper.md', content: '# helper\n', executable: false }],
-      ['sk-1', { path: 'tool.sh', content: 'echo hi\n', executable: true }],
-    ]);
-  });
+const MARKER = '## Runtime scope and document locations';
+const WIZARD_MD = `${SKILL.markdown}\n${MARKER}\n`;
 
-  const existing = {
-    id: 'sk-1',
-    key: 'company/co/systematic-debugging',
-    slug: 'systematic-debugging',
-    name: 'systematic-debugging',
-    description: 'debug',
-    metadata: { sourceKind: 'managed_local' },
-    editable: true,
+/** In-memory host: skill files keyed by path, optionally dropping writes. */
+function fakeHost(initial: Record<string, { content: string; executable?: boolean }> | null, opts: { dropWrites?: boolean } = {}) {
+  const files = new Map(Object.entries(initial ?? {}));
+  const listed = initial
+    ? [
+        {
+          id: 'sk-1',
+          key: 'company/co/systematic-debugging',
+          slug: 'systematic-debugging',
+          name: 'systematic-debugging',
+          description: 'debug',
+          sourceType: 'managed',
+          editable: true,
+        },
+      ]
+    : [];
+  const notFound = () => Object.assign(new Error('not found'), { status: 404 });
+  return {
+    files,
+    listCompanySkills: vi.fn().mockResolvedValue(listed),
+    createCompanySkill: vi.fn().mockImplementation(async (_co: string, input: any) => {
+      files.set('SKILL.md', { content: input.markdown });
+      return { id: 'sk-1', key: 'company/co/systematic-debugging' };
+    }),
+    getCompanySkill: vi.fn().mockImplementation(async () => ({
+      markdown: files.get('SKILL.md')?.content ?? '',
+      fileInventory: [...files.keys()].map((path) => ({ path })),
+    })),
+    getCompanySkillFile: vi.fn().mockImplementation(async (_co: string, _id: string, path: string) => {
+      const file = files.get(path);
+      if (!file) throw notFound();
+      return { path, content: file.content, executable: Boolean(file.executable), encoding: 'utf8' };
+    }),
+    updateCompanySkillFile: vi.fn().mockImplementation(async (_co: string, _id: string, body: any) => {
+      if (!opts.dropWrites) files.set(body.path, { content: body.content, executable: body.executable });
+      return {};
+    }),
+    updateCompanySkill: vi.fn().mockResolvedValue({}),
+    renameCompanySkill: vi.fn().mockResolvedValue({}),
   };
+}
+const writtenPaths = (host: ReturnType<typeof fakeHost>) =>
+  host.updateCompanySkillFile.mock.calls.map(([, , body]: any[]) => body.path);
 
-  it('repairs only missing support files when SKILL.md is current', async () => {
-    const client = {
-      listCompanySkills: vi.fn().mockResolvedValue([{ ...existing, markdown: SKILL.markdown }]),
-      getCompanySkill: vi.fn().mockResolvedValue({
-        markdown: SKILL.markdown,
-        fileInventory: [{ path: 'SKILL.md' }, { path: 'helper.md' }],
-      }),
-      updateCompanySkillFile: vi.fn().mockResolvedValue({}),
-      updateCompanySkill: vi.fn().mockResolvedValue({}),
-    };
-    await provisionCompanySkills(client, 'co', [SKILL], vi.fn());
-    expect(client.updateCompanySkillFile.mock.calls.map(([, , body]) => body.path)).toEqual([
-      'tool.sh',
-    ]);
+describe('multi-file Company Skill provisioning', () => {
+  it('creates a skill, writes every support file with its pinned executable bit, and verifies it', async () => {
+    const host = fakeHost(null);
+    const skill = { ...SKILL, markdown: WIZARD_MD };
+    const keys = await provisionCompanySkills(host, 'co', [skill], vi.fn());
+    expect(keys.get('systematic-debugging')).toBe('company/co/systematic-debugging');
+    expect(writtenPaths(host)).toEqual(['helper.md', 'tool.sh']);
+    expect(host.files.get('tool.sh')).toEqual({ content: 'echo hi\n', executable: true });
+    expect(host.files.get('helper.md')?.executable).toBe(false);
   });
 
-  it('rewrites all support files before SKILL.md when the bundle changed', async () => {
-    const client = {
-      listCompanySkills: vi.fn().mockResolvedValue([{ ...existing, markdown: 'old' }]),
-      getCompanySkill: vi.fn().mockResolvedValue({
-        markdown: 'old',
-        fileInventory: [{ path: 'SKILL.md' }, { path: 'helper.md' }, { path: 'tool.sh' }],
-      }),
-      updateCompanySkillFile: vi.fn().mockResolvedValue({}),
-      updateCompanySkill: vi.fn().mockResolvedValue({}),
-    };
-    await provisionCompanySkills(client, 'co', [SKILL], vi.fn());
-    expect(client.updateCompanySkillFile.mock.calls.map(([, , body]) => body.path)).toEqual([
-      'helper.md',
-      'tool.sh',
-      'SKILL.md',
-    ]);
+  it('repairs missing, stale and wrongly-permissioned bundle files only, leaving operator files alone', async () => {
+    const host = fakeHost({
+      'SKILL.md': { content: `old\n${MARKER}\n` },
+      'helper.md': { content: '# stale\n' },
+      'notes.md': { content: 'operator notes' },
+    });
+    const warn = vi.fn();
+    const keys = await provisionCompanySkills(host, 'co', [{ ...SKILL, markdown: WIZARD_MD }], vi.fn(), {
+      continueOnError: true,
+      onWarning: warn,
+    });
+    expect(writtenPaths(host)).toEqual(['helper.md', 'tool.sh', 'SKILL.md']);
+    expect(host.files.get('notes.md')?.content).toBe('operator notes');
+    expect(keys.has('systematic-debugging')).toBe(true);
+    expect(warn).not.toHaveBeenCalled();
+
+    // Second run is idempotent: nothing differs, nothing is written.
+    host.updateCompanySkillFile.mockClear();
+    await provisionCompanySkills(host, 'co', [{ ...SKILL, markdown: WIZARD_MD }], vi.fn());
+    expect(host.updateCompanySkillFile).not.toHaveBeenCalled();
+
+    // An executable bit removed on the host is restored.
+    host.files.set('tool.sh', { content: 'echo hi\n', executable: false });
+    await provisionCompanySkills(host, 'co', [{ ...SKILL, markdown: WIZARD_MD }], vi.fn());
+    expect(writtenPaths(host)).toEqual(['tool.sh']);
+    expect(host.files.get('tool.sh')?.executable).toBe(true);
+  });
+
+  it('never overwrites a same-slug skill that has no Company Wizard marker', async () => {
+    const host = fakeHost({ 'SKILL.md': { content: '# my own debugging notes\n' } });
+    const warn = vi.fn();
+    const keys = await provisionCompanySkills(host, 'co', [{ ...SKILL, markdown: WIZARD_MD }], vi.fn(), {
+      continueOnError: true,
+      onWarning: warn,
+    });
+    expect(host.updateCompanySkillFile).not.toHaveBeenCalled();
+    expect(host.files.get('SKILL.md')?.content).toBe('# my own debugging notes\n');
+    expect(warn.mock.calls[0][0]).toMatch(/user-managed/);
+    expect(keys.has('systematic-debugging')).toBe(true);
+  });
+
+  it('does not assign a skill whose support files fail verification, and says so', async () => {
+    const host = fakeHost({ 'SKILL.md': { content: `old\n${MARKER}\n` } }, { dropWrites: true });
+    const warn = vi.fn();
+    const keys = await provisionCompanySkills(host, 'co', [{ ...SKILL, markdown: WIZARD_MD }], vi.fn(), {
+      continueOnError: true,
+      onWarning: warn,
+    });
+    expect(keys.has('systematic-debugging')).toBe(false);
+    expect(warn.mock.calls.at(-1)?.[0]).toMatch(/incomplete.*not assigned/);
+  });
+
+  it('fails a new company visibly when a created skill cannot be completed', async () => {
+    const host = fakeHost(null, { dropWrites: true });
+    await expect(
+      provisionCompanySkills(host, 'co', [{ ...SKILL, markdown: WIZARD_MD }], vi.fn()),
+    ).rejects.toThrow(/did not match its pinned content/);
   });
 
   it('leaves single-file skills on the legacy path without readback', async () => {
@@ -85,6 +141,7 @@ describe('multi-file Company Skill provisioning', () => {
       createCompanySkill: vi.fn().mockResolvedValue({ id: 'sk-2', key: 'company/co/ci-cd' }),
       updateCompanySkillFile: vi.fn(),
       getCompanySkill: vi.fn(),
+      getCompanySkillFile: vi.fn(),
     };
     await provisionCompanySkills(
       client,
@@ -94,6 +151,36 @@ describe('multi-file Company Skill provisioning', () => {
     );
     expect(client.updateCompanySkillFile).not.toHaveBeenCalled();
     expect(client.getCompanySkill).not.toHaveBeenCalled();
+    expect(client.getCompanySkillFile).not.toHaveBeenCalled();
+  });
+
+  it('updates a Wizard-marked single-file host-managed skill and skips an unmarked one', async () => {
+    const make = (markdown: string) => ({
+      listCompanySkills: vi.fn().mockResolvedValue([
+        {
+          id: 'sk-3',
+          key: 'company/co/ci-cd',
+          slug: 'ci-cd',
+          name: 'ci-cd',
+          sourceType: 'managed',
+          editable: true,
+        },
+      ]),
+      getCompanySkill: vi.fn().mockResolvedValue({ markdown }),
+      updateCompanySkillFile: vi.fn().mockResolvedValue({}),
+      updateCompanySkill: vi.fn().mockResolvedValue({}),
+    });
+    const desired = [{ slug: 'ci-cd', name: 'CI/CD', markdown: `# ci v2\n${MARKER}\n` }];
+    const marked = make(`# ci v1\n${MARKER}\n`);
+    await provisionCompanySkills(marked, 'co', desired, vi.fn());
+    expect(marked.updateCompanySkillFile).toHaveBeenCalledWith(
+      'co',
+      'sk-3',
+      expect.objectContaining({ path: 'SKILL.md' }),
+    );
+    const unmarked = make('# operator ci\n');
+    await provisionCompanySkills(unmarked, 'co', desired, vi.fn(), { continueOnError: true });
+    expect(unmarked.updateCompanySkillFile).not.toHaveBeenCalled();
   });
 });
 
@@ -156,7 +243,7 @@ describe('external skill assembly', () => {
     }
   });
 
-  it('skips a tampered pinned skill instead of provisioning it', async () => {
+  it('fails assembly visibly on a tampered pinned skill instead of provisioning it', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'external-skill-tamper-'));
     try {
       const templatesDir = join(dir, 'templates');
@@ -185,17 +272,15 @@ describe('external skill assembly', () => {
           ],
         }),
       );
-      const progress: string[] = [];
-      const result = await assembleCompany({
-        companyName: 'Tamper',
-        templatesDir,
-        outputDir: join(dir, 'out'),
-        moduleNames: ['ext'],
-        extraRoleNames: ['engineer'],
-        onProgress: (line: string) => progress.push(line),
-      });
-      expect(result.companySkills.some((s: any) => s.slug === 'systematic-debugging')).toBe(false);
-      expect(progress.some((l) => /integrity/.test(l))).toBe(true);
+      await expect(
+        assembleCompany({
+          companyName: 'Tamper',
+          templatesDir,
+          outputDir: join(dir, 'out'),
+          moduleNames: ['ext'],
+          extraRoleNames: ['engineer'],
+        }),
+      ).rejects.toThrow(/requires external skill superpowers\/systematic-debugging.*integrity/);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

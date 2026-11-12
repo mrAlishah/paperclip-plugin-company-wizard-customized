@@ -294,6 +294,13 @@ export class PaperclipClient {
     return this._fetch(`/api/companies/${companyId}/skills/${skillId}`, { method: 'GET' });
   }
 
+  async getCompanySkillFile(companyId, skillId, path) {
+    return this._fetch(
+      `/api/companies/${companyId}/skills/${skillId}/files?path=${encodeURIComponent(path)}`,
+      { method: 'GET' },
+    );
+  }
+
   /**
    * Board approvals. Governed `/agent-hires` requests land here as `hire_agent`
    * approvals; until they are decided the agent exists but is not invokable.
