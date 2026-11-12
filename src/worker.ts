@@ -971,6 +971,7 @@ export async function provisionCompanySkills(
     description?: string;
     markdown: string;
     categories?: string[];
+    files?: Array<{ path: string; content: string; executable?: boolean }>;
   }>,
   log: (msg: string) => void,
   options: { continueOnError?: boolean; onWarning?: (message: string) => void } = {},
@@ -982,6 +983,19 @@ export async function provisionCompanySkills(
   const warn = (message: string) => {
     log(`⚠ ${message}`);
     options.onWarning?.(message);
+  };
+  // Multi-file skills: support files sit next to SKILL.md in the managed skill.
+  const writeSupportFiles = async (
+    skillId: string,
+    files: Array<{ path: string; content: string; executable?: boolean }>,
+  ) => {
+    for (const file of files) {
+      await client.updateCompanySkillFile(companyId, skillId, {
+        path: file.path,
+        content: file.content,
+        executable: file.executable,
+      });
+    }
   };
   const refreshInventory = async () => {
     const existing = await client.listCompanySkills(companyId);
@@ -1036,7 +1050,14 @@ export async function provisionCompanySkills(
           slugToKey.set(skill.slug, key);
           if (created?.key === `company/${companyId}/${skill.slug}`)
             bySlug.set(skill.slug, created);
-          log(`✓ Created company skill "${skill.slug}"`);
+          if (skill.files?.length) {
+            if (typeof created?.id !== 'string' || !created.id)
+              throw new Error('Created skill has no id for its support files');
+            await writeSupportFiles(created.id, skill.files);
+          }
+          log(
+            `✓ Created company skill "${skill.slug}"${skill.files?.length ? ` with ${skill.files.length} support file(s)` : ''}`,
+          );
           continue;
         } catch (err) {
           if ((err as { status?: number })?.status !== 409) throw err;
@@ -1064,6 +1085,24 @@ export async function provisionCompanySkills(
         continue;
       }
       let updated = false;
+      if (skill.files?.length) {
+        // Support files first: SKILL.md embeds the bundle hash, so a failed file
+        // write leaves SKILL.md stale and the next run retries the whole bundle.
+        const detail = await client.getCompanySkill(companyId, found.id);
+        const present = new Set(
+          Array.isArray(detail?.fileInventory)
+            ? detail.fileInventory.map((entry: any) => entry?.path)
+            : [],
+        );
+        const pending =
+          (detail?.markdown ?? '') !== markdown
+            ? skill.files
+            : skill.files.filter((file) => !present.has(file.path));
+        if (pending.length > 0) {
+          await writeSupportFiles(found.id, pending);
+          updated = true;
+        }
+      }
       if ((found.markdown ?? '') !== markdown) {
         await client.updateCompanySkillFile(companyId, found.id, {
           path: 'SKILL.md',

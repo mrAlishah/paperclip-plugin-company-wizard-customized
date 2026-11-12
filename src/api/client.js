@@ -283,11 +283,15 @@ export class PaperclipClient {
     }
   }
 
-  async updateCompanySkillFile(companyId, skillId, { path, content }) {
+  async updateCompanySkillFile(companyId, skillId, { path, content, executable }) {
     return this._fetch(`/api/companies/${companyId}/skills/${skillId}/files`, {
       method: 'PATCH',
-      body: JSON.stringify({ path, content }),
+      body: JSON.stringify({ path, content, ...(executable !== undefined ? { executable } : {}) }),
     });
+  }
+
+  async getCompanySkill(companyId, skillId) {
+    return this._fetch(`/api/companies/${companyId}/skills/${skillId}`, { method: 'GET' });
   }
 
   /**

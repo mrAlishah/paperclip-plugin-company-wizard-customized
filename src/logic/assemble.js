@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { skillSlug, humanizeSkillName, buildCompanySkillSet } from './resolve.js';
 import { routineConcurrencyPolicy, routineTitle, routineUsesProjectWorkspace } from './routines.js';
 import { isIdleProvisioning } from './provisioning-policy.js';
+import { loadExternalSkill } from './external-skills.js';
 import {
   normalizeExecutionWorkspacePolicy,
   executionWorkspacePolicyFields,
@@ -660,6 +661,40 @@ export async function assembleCompany({
           });
           onProgress(`+ skill ${skillSlug(baseName, variant)} → ${role.name} (${moduleName})`);
         }
+      }
+    }
+
+    // Pinned external skills (templates/external-skills/<source>/) go only to the
+    // module's listed roles that are present. Unverifiable content is skipped.
+    for (const entry of Array.isArray(moduleJson?.externalSkills)
+      ? moduleJson.externalSkills
+      : []) {
+      const label = `${entry?.source}/${entry?.skill}`;
+      const roles = (Array.isArray(entry?.roles) ? entry.roles : []).filter((r) => allRoles.has(r));
+      if (roles.length === 0) {
+        onProgress(`○ external skill ${label} (no listed role present)`);
+        continue;
+      }
+      let loaded;
+      try {
+        loaded = await loadExternalSkill(templatesDir, entry.source, entry.skill);
+      } catch (err) {
+        onProgress(`! external skill ${label} skipped: ${err.message}`);
+        continue;
+      }
+      for (const roleName of roles) {
+        skillRecords.push({
+          roleName,
+          baseSlug: entry.skill,
+          name: humanizeSkillName(entry.skill, 'primary'),
+          description: loaded.description || `${label} (pinned v${loaded.source.version})`,
+          categories: [moduleName, entry.source],
+          markdown: loaded.markdown,
+          files: loaded.files,
+        });
+        onProgress(
+          `+ skill ${entry.skill} → ${roleName} (${moduleName}, pinned ${entry.source}@${loaded.source.version})`,
+        );
       }
     }
   }
