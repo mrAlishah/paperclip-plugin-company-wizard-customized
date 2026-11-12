@@ -12,6 +12,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Pinned multi-file external skills under `templates/external-skills/<source>/`, with per-file sha256 pins in `source.json`. Modules reference them through `externalSkills` with explicit roles. Content that fails integrity checks is skipped. Provisioning writes support files next to `SKILL.md` and repairs missing or stale ones.
 - `superpowers-engineering` module (opt-in): obra/superpowers 7.0.1 `test-driven-development`, `systematic-debugging`, `verification-before-completion` and `receiving-code-review` for delivery roles, with the MIT license, provenance and a Paperclip adapter section that keeps Paperclip the only orchestrator.
 - `studio-workflows` module and `studio` preset (opt-in): an AI-Native Product Engineering Studio master company with three single-owner workflows, a CEO orchestration skill, a CTO technical-design skill, and Gate 1/Gate 2 modes (`human`, `delegated`, `auto`; default `human`). Modes come from the preset, can be overridden per gate with the `studioGates` provisioning parameter, and are documented as instruction-level, not platform-enforced.
+- Studio decision-gate selectors (Gate 1 and Gate 2, default `human`) on the shared review step for the manual and AI paths. `delegated` and `auto` apply only with a complete, confirmed, past-dated operator approval of the versioned `docs/authority-matrix.md`; otherwise the gate fails closed to `human` at provisioning.
+- `studio-product-definition` (Product Owner) and `studio-prototyping` (UI Designer) skills for the PRD and prototype that feed the two gates.
+- `docs/STUDIO.md`: capabilities, role ownership, enabling, gate configuration, safe activation, limitations, live verification steps, and Persian operator guidance.
+
+### Fixed
+
+- Custom GitHub template downloads were always rejected on macOS because the temp directory is a symlink (`/var` → `/private/var`). This was the cause of the four long-standing `template-validation` test failures.
+- Re-provisioning on current Paperclip hosts skipped every Wizard-created (`managed`) skill. Skills carrying the Wizard marker are now reconciled; same-slug skills without it are left untouched as user-managed.
+- Multi-file skills: each pinned support file is compared on the host, only missing, stale or wrongly-permissioned files are written, and every write is read back. A skill that cannot be verified is not assigned to agents, and a new company fails visibly. Executable bits are pinned in `source.json`, a pinned LICENSE is required, and a tampered module-required skill fails assembly.
+- Idle provisioning no longer assigns the Board Operations and Hiring Plan issues to an already-active CEO, which would have woken it.
 
 ## [0.8.4] - 2026-11-11
 
