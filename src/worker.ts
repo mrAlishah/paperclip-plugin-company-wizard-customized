@@ -133,7 +133,8 @@ function downloadTemplatesFromGithub(destDir: string, githubUrl: string): void {
     if (
       fs.existsSync(srcDir) &&
       (!fs.lstatSync(srcDir).isDirectory() ||
-        !fs.realpathSync(srcDir).startsWith(`${tmpDir}${path.sep}`))
+        // Compare canonical paths: os.tmpdir() may be a symlink (macOS /var → /private/var).
+        !fs.realpathSync(srcDir).startsWith(`${fs.realpathSync(tmpDir)}${path.sep}`))
     ) {
       throw new Error('Template source must be a directory inside the downloaded repository.');
     }
