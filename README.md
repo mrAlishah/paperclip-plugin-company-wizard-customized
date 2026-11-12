@@ -636,7 +636,7 @@ Configure the plugin via **Settings → Plugins → Company Wizard** in the Pape
 | `companiesDir` | No | Where assembled company workspaces are written. Defaults to `~/.paperclip/instances/default/companies`. Override for Docker setups. |
 | `templatesPath` | No | Existing operator-managed template root, not a download destination. Overrides `templatesRepoUrl`; never populated or overwritten by refresh. Leave empty to use bundled templates or a custom GitHub source. |
 | `templatesRepoUrl` | No | Custom GitHub tree URL opts into a source-specific remote cache. The official default uses bundled templates. Refresh explicitly before preview to update a custom source. |
-| `paperclipUrl` | No | Paperclip instance URL. Defaults to `http://localhost:3100` or `PAPERCLIP_PUBLIC_URL` env var. |
+| `paperclipUrl` | No | Paperclip instance URL. Defaults to the `PAPERCLIP_PUBLIC_URL` env var, otherwise to the Paperclip UI that opened the wizard. There is no port default. |
 | `paperclipEmail` | No | Optional legacy board login email for older hosts or a separate remote instance. Leave both login fields empty for browser authorization. |
 | `paperclipPassword` | No | Optional legacy board password. Existing values remain supported; browser authorization stores no password in plugin config. |
 | `aiProvider` | No | AI wizard provider: `anthropic` (default) or `openai`. |

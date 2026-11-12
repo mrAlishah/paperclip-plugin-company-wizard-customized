@@ -18,7 +18,8 @@ function assertBearerToken(token) {
  *   await client.connect(); // auto-detects auth requirement, signs in if needed
  */
 export class PaperclipClient {
-  constructor(baseUrl = 'http://localhost:3100', credentials = {}) {
+  constructor(baseUrl, credentials = {}) {
+    if (!baseUrl) throw new Error('PaperclipClient requires the Paperclip base URL.');
     this.baseUrl = baseUrl.replace(/\/$/, '');
     this.origin = new URL(this.baseUrl).origin;
     this.credentials = credentials; // { email, password, token } — optional

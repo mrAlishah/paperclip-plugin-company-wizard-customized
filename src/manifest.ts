@@ -75,7 +75,7 @@ const manifest: PaperclipPluginManifestV1 = {
       paperclipUrl: {
         type: 'string',
         description:
-          'Worker-side Paperclip URL. Defaults to PAPERCLIP_PUBLIC_URL or http://localhost:3100. Browser authorization permits the current UI HTTPS origin or trusted loopback; remote instances require legacy credentials.',
+          'Worker-side Paperclip URL. Defaults to PAPERCLIP_PUBLIC_URL, otherwise the origin of the Paperclip UI running the wizard; there is no port default. Required with legacy credentials. Browser authorization permits the current UI HTTPS origin or trusted loopback; remote instances require legacy credentials.',
       },
       paperclipEmail: {
         type: 'string',

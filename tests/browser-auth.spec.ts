@@ -26,8 +26,15 @@ describe('action-scoped browser board authorization', () => {
     const fetcher = vi.fn().mockResolvedValue(new Response('', { status: 401 }));
     vi.stubGlobal('fetch', fetcher);
     try {
+      // No configured URL: nothing to probe; actions use the invoking UI origin.
       expect(await plugin.definition.onValidateConfig!({})).toMatchObject({ ok: true });
-      expect(fetcher).toHaveBeenCalledOnce();
+      expect(fetcher).not.toHaveBeenCalled();
+      expect(
+        await plugin.definition.onValidateConfig!({ paperclipUrl: 'http://127.0.0.1:3200' }),
+      ).toMatchObject({ ok: true });
+      expect(fetcher).toHaveBeenCalledWith('http://127.0.0.1:3200/api/companies', {
+        redirect: 'error',
+      });
     } finally {
       vi.unstubAllGlobals();
     }
@@ -102,7 +109,7 @@ describe('action-scoped browser board authorization', () => {
     ]);
     expect(a.companies[0].id).toBe('board-a');
     expect(b.companies[0].id).toBe('board-b');
-    await actions['check-auth']({}, actor());
+    await actions['check-auth']({ instanceOrigin: 'https://paperclip.test' }, actor());
     expect(connect.mock.instances[2].credentials).not.toHaveProperty('token');
   });
 
@@ -117,7 +124,7 @@ describe('action-scoped browser board authorization', () => {
     const result = await actions['list-companies']({ credentials: auth() }, actor());
     expect(result).not.toHaveProperty('error');
     expect(connect.mock.instances[0]).toMatchObject({
-      baseUrl: 'http://localhost:3100',
+      baseUrl: 'https://paperclip.test',
       credentials: { token: 'test-board-token-a' },
     });
     expect(list).toHaveBeenCalledOnce();
@@ -126,5 +133,98 @@ describe('action-scoped browser board authorization', () => {
       body: '{}',
       signal: expect.any(AbortSignal),
     });
+  });
+});
+
+describe('Paperclip instance URL', () => {
+  // Records the base URL each Paperclip call really used (the session cache may skip connect).
+  const used: string[] = [];
+  const connected = () => {
+    used.length = 0;
+    vi.spyOn(PaperclipClient.prototype, 'listCompanies').mockImplementation(async function (
+      this: any,
+    ) {
+      used.push(this.baseUrl);
+      return [];
+    });
+    return vi
+      .spyOn(PaperclipClient.prototype, 'connect')
+      .mockImplementation(async function (this: any) {
+        this.boardUserId = 'board-a';
+      });
+  };
+
+  it.each(['http://localhost:3100', 'http://127.0.0.1:3200'])(
+    'targets the instance whose UI invoked the action (%s)',
+    async (origin) => {
+      const connect = connected();
+      const actions = await handlers();
+      expect(await actions['list-companies']({ instanceOrigin: origin }, actor())).not.toHaveProperty(
+        'error',
+      );
+      expect(used).toEqual([origin]);
+    },
+  );
+
+  it('sends a 3200 browser key only to 3200, never to a 3100 default', async () => {
+    const connect = connected();
+    const actions = await handlers();
+    await actions['list-companies'](
+      { credentials: { origin: 'http://127.0.0.1:3200', token: 'key-3200' } },
+      actor(),
+    );
+    expect(used).toEqual(['http://127.0.0.1:3200']);
+  });
+
+  it('prefers a configured paperclipUrl over the UI origin', async () => {
+    const connect = connected();
+    const actions = await handlers({ paperclipUrl: 'http://127.0.0.1:3200' });
+    await actions['list-companies']({ instanceOrigin: 'http://localhost:3100' }, actor());
+    expect(used).toEqual(['http://127.0.0.1:3200']);
+  });
+
+  it.each([
+    { name: 'no origin and no configured URL', config: {}, params: {} },
+    { name: 'an untrusted origin', config: {}, params: { instanceOrigin: 'http://remote.test' } },
+    {
+      name: 'stored credentials without a configured URL',
+      config: { paperclipEmail: 'user', paperclipPassword: 'secret' },
+      params: { instanceOrigin: 'http://127.0.0.1:3200' },
+    },
+  ])('fails visibly instead of guessing with $name', async ({ config, params }) => {
+    const connect = connected();
+    const actions = await handlers(config);
+    const result = await actions['check-auth'](params, actor());
+    expect(JSON.stringify(result)).toMatch(/paperclipUrl/);
+    expect(connect).not.toHaveBeenCalled();
+  });
+
+  it('refuses an instance that does not run this plugin install', async () => {
+    vi.stubEnv('PAPERCLIP_PLUGIN_ID', 'install-3200');
+    try {
+      const connect = connected();
+      vi.mocked(PaperclipClient.prototype._fetch).mockImplementation(async function (
+        this: any,
+        path: string,
+      ) {
+        if (path === '/api/plugins/install-3200' && this.baseUrl !== 'http://127.0.0.1:3200') {
+          throw Object.assign(new Error('not found'), { status: 404 });
+        }
+        return {};
+      });
+      const actions = await handlers({ paperclipUrl: 'http://localhost:3100' });
+      const wrong = await actions['list-companies']({}, actor());
+      expect(JSON.stringify(wrong)).toMatch(/not the one running this Company Wizard/);
+      expect(used).toEqual([]);
+
+      const right = await (
+        await handlers()
+      )['list-companies']({ instanceOrigin: 'http://127.0.0.1:3200' }, actor());
+      expect(right).not.toHaveProperty('error');
+      expect(used).toEqual(['http://127.0.0.1:3200']);
+      expect(connect.mock.instances.map((c: any) => c.baseUrl)).toContain('http://localhost:3100');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
