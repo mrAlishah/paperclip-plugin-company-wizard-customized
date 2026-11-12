@@ -201,3 +201,55 @@ describe('external skill assembly', () => {
     }
   });
 });
+
+describe('shipped external skill contract', () => {
+  it('references only catalog roles and pinned, integrity-checked skills', async () => {
+    // @ts-ignore plain JS catalog loader
+    const { loadModules, loadRoles } = await import('../src/logic/load-templates.js');
+    // @ts-ignore plain JS loader
+    const { loadExternalSkill } = await import('../src/logic/external-skills.js');
+    const templatesDir = resolve('templates');
+    const [modules, roles] = await Promise.all([loadModules(templatesDir), loadRoles(templatesDir)]);
+    const roleNames = new Set(roles.map((r: any) => r.name));
+    const entries = modules.flatMap((m: any) => m.externalSkills ?? []);
+    expect(entries.length).toBeGreaterThan(0);
+    for (const entry of entries) {
+      expect(entry.roles.length, entry.skill).toBeGreaterThan(0);
+      for (const role of entry.roles) expect(roleNames.has(role), `${entry.skill}:${role}`).toBe(true);
+      await expect(loadExternalSkill(templatesDir, entry.source, entry.skill)).resolves.toBeTruthy();
+    }
+  });
+
+  it('assembles exactly the declared superpowers role-to-skill matrix', async () => {
+    const templatesDir = resolve('templates');
+    const outputDir = await mkdtemp(join(tmpdir(), 'superpowers-matrix-'));
+    try {
+      const meta = JSON.parse(
+        await (await import('node:fs/promises')).readFile(
+          join(templatesDir, 'modules/superpowers-engineering/module.meta.json'),
+          'utf-8',
+        ),
+      );
+      const result = await assembleCompany({
+        companyName: 'Matrix',
+        templatesDir,
+        outputDir,
+        moduleNames: ['superpowers-engineering'],
+        extraRoleNames: ['engineer', 'qa', 'devops', 'code-reviewer', 'security-engineer'],
+      });
+      const expected = new Map<string, string[]>();
+      for (const e of meta.externalSkills)
+        for (const role of e.roles) expected.set(role, [...(expected.get(role) ?? []), e.skill]);
+      for (const [role, skills] of expected)
+        expect([...(result.roleSkillSlugs.get(role) ?? [])].sort(), role).toEqual([...skills].sort());
+      expect(result.roleSkillSlugs.get('ceo') ?? []).toEqual([]);
+      const doc = await (await import('node:fs/promises')).readFile(
+        join(result.companyDir, 'docs/superpowers-integration.md'),
+        'utf-8',
+      );
+      for (const e of meta.externalSkills) expect(doc).toContain(`\`${e.skill}\``);
+    } finally {
+      await rm(outputDir, { recursive: true, force: true });
+    }
+  });
+});

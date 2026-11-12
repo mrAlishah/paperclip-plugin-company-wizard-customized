@@ -1,0 +1,28 @@
+{
+  "name": "superpowers-engineering",
+  "description": "Installs pinned obra/superpowers 7.0.1 engineering-discipline skills (test-driven development, systematic debugging, verification before completion, receiving code review) for delivery roles, with their support files and provenance. Skills only: Paperclip remains the sole authority for task orchestration, review stages, worktrees, approvals, merge and deployment. Opt-in; not part of the original built-in presets.",
+  "activatesWithRoles": ["engineer", "qa", "devops", "code-reviewer", "security-engineer"],
+  "capabilities": [],
+  "externalSkills": [
+    {
+      "source": "superpowers",
+      "skill": "test-driven-development",
+      "roles": ["engineer"]
+    },
+    {
+      "source": "superpowers",
+      "skill": "systematic-debugging",
+      "roles": ["engineer", "qa", "devops"]
+    },
+    {
+      "source": "superpowers",
+      "skill": "verification-before-completion",
+      "roles": ["engineer", "qa", "devops", "code-reviewer", "security-engineer"]
+    },
+    {
+      "source": "superpowers",
+      "skill": "receiving-code-review",
+      "roles": ["engineer", "devops"]
+    }
+  ]
+}

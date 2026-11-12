@@ -72,6 +72,7 @@ export async function loadExternalSkill(templatesDir, sourceName, skillName) {
     `Bundle sha256: \`${bundleHash}\`. The upstream text above is unmodified; this section adapts it to Paperclip.\n\n` +
     `- Paperclip is the only orchestrator. Task assignment, executionPolicy review stages, execution workspaces/worktrees, approvals, merge and deployment follow your assigned issue and the company docs, never this skill.\n` +
     `- References to Superpowers skills or workflows that are not installed for you (for example brainstorming, writing plans, subagent-driven development, git worktrees, finishing a branch) are background only. Do not emulate them, spawn parallel agents, or open extra branches or review loops.\n` +
+    `- "Your human partner" means the issue's requester and assigned reviewers in Paperclip. Resolve technical disagreement on the issue with them; involve the board operator only through a first-class interaction or approval for product, scope, risk or budget decisions.\n` +
     `- The support files this skill references are installed next to this SKILL.md.\n`;
 
   return { source, markdown, description: frontmatterDescription(upstream), files, bundleHash };
