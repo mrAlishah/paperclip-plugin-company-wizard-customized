@@ -3043,7 +3043,8 @@ const plugin = definePlugin({
             { issue: hiringPlanIssue, label: 'Hiring Plan' },
           ]) {
             if (!govIssue.issue?.id) continue;
-            if (ceoPendingApproval) continue;
+            // Idle provisioning: an assignment would wake the CEO; bootstrap claims them.
+            if (ceoPendingApproval || provisioningPolicy.deferBootstrap) continue;
             try {
               await client.updateIssue(govIssue.issue.id, { assigneeAgentId: ceoAgentId });
               log(`✓ Assigned ${govIssue.label} issue to CEO`);

@@ -1572,7 +1572,7 @@ export async function assembleCompany({
       bootstrap += `- The CEO timer heartbeat is **disabled**. Explicit wakes (Start bootstrap, assignments, comments) still work; do not re-enable the timer yourself.\n`;
     }
     if (provisioningPolicy.deferBootstrap) {
-      bootstrap += `- This bootstrap issue stays unassigned until the operator runs **Start bootstrap**.\n`;
+      bootstrap += `- This bootstrap issue stays unassigned until the operator runs **Start bootstrap**. The Board Operations and Hiring Plan issues were also left unassigned so that nothing woke you; assign both to yourself as the first bootstrap step.\n`;
     }
     if (provisioningPolicy.issueStatus) {
       bootstrap += `- Create every agent-owned issue below with \`status: "${provisioningPolicy.issueStatus}"\`. Move one to \`todo\` only when an operator request (and any applicable gate) authorizes that work.\n`;
