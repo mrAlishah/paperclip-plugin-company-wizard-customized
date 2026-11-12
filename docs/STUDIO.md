@@ -36,7 +36,7 @@ The CEO, and some other roles, also receive `*-fallback` skills. These are the W
 1. In the wizard choose **Studio** as the preset (manual or AI path). Keep the preset's modules and roles.
 2. Set the repository step as usual. Workflow 1 may start without a repository.
 3. On the review step, set **Gate 1** and **Gate 2** in *Studio decision gates*. Leave both at `human` unless you have approved an authority matrix.
-4. For `delegated` or `auto`, open the file preview, review and edit `docs/authority-matrix.md` (fill every section 3 boundary), then enter the matrix version, your name and the approval date, and confirm. Without all four, the Wizard provisions that gate as `human` and shows the reason.
+4. For `delegated` or `auto`, open the file preview, review and edit `docs/authority-matrix.md` (fill every section 3 boundary), then enter the matrix version, your name and the approval date, and confirm. Without all four, the Wizard provisions that gate as `human` and shows the reason. The preview follows gate changes; text between `wizard-managed` markers is regenerated from the gate settings, and your edits elsewhere are kept.
 5. Provision. The company is created idle:
    - routines are created **paused**;
    - the CEO timer heartbeat is **off**, and worker timer heartbeats are off as always;
@@ -64,8 +64,12 @@ The CEO, and some other roles, also receive `*-fallback` skills. These are the W
 - A continuous innovation/ideation pipeline is not scheduled (deferred, to keep the company idle and low-cost).
 - Gate modes can be changed after provisioning only by editing documents; there is no post-provisioning UI.
 - Re-running the Wizard on an existing company updates Wizard-marked skills to the current templates and overwrites edits made inside them; skills without the Wizard marker are never touched.
-- Export/import of a provisioned Studio uses Paperclip's own company export, which this plugin has not yet been verified against.
 - Applying `studio` to an **existing** company does not change the timer heartbeat of agents it reuses unless you opt in to updating existing agents. Use a new company for a clean idle Studio.
+- **Hire-time model calls (Paperclip).** Paperclip verifies every new or reconfigured agent with an environment test that sends a short prompt ("hello probe") to the agent's model. It runs as soon as a hire needs no approval, after a pending hire is approved, and when an existing agent's configuration changes (a wizard re-run repoints instructions, so it re-verifies every reused agent). There is no setting to disable it. To keep a Studio import free of model calls, create the company in Paperclip first with **Require board approval for new agents** enabled, provision it with **Update existing company**, and do not approve hires until you intend to run agents. A new company created by the Wizard inherits Paperclip's default (no approval), so its hires are verified immediately.
+- Paperclip stores hires as its native runner (`paperclip_runner` with `provider: codex` for Codex) when the runner is available, and fills an empty model with the adapter default.
+- On a Paperclip instance other than `default`, set `companiesDir` in the plugin settings: the worker cannot see the instance home and otherwise writes generated files under `~/.paperclip/instances/default/companies`.
+- A re-run reuses the existing bootstrap issue without refreshing its description.
+- Paperclip's company export keeps routines (paused) and skills with support files, but not company `docs/` (gate and authority documents) or the executable bit of `find-polluter.sh`, and imported agents always start with the timer heartbeat off. After an import, re-run the wizard on the imported company to restore the Studio documents. Import with automations paused.
 
 ## Remaining live verification
 
@@ -92,5 +96,7 @@ Use one disposable company on a non-production instance:
 ۳. در مرحلهٔ پایانی Wizard، **Start bootstrap** را اجرا کنید. مدیرعامل فقط ساختار را می‌سازد و کارها را در وضعیت `backlog` ایجاد می‌کند.
 ۴. روتین‌ها را با احتیاط از حالت توقف خارج کنید: «Backlog grooming» و «Auto-assign» را تا عبور یک گردش‌کار از گیت ۲ متوقف نگه دارید.
 ۵. درخواست خود را در کار **Submit a Studio request** بنویسید (نوع گردش‌کار، هدف، محدودیت‌ها) و آن را به مدیرعامل واگذار کنید؛ گردش‌کار فقط از همین لحظه شروع می‌شود.
+
+**فراخوانی مدل هنگام استخدام:** Paperclip هر عامل جدید یا تغییرکرده را با یک «hello probe» (یک درخواست کوتاه به مدل) آزمایش می‌کند. برای جلوگیری از فراخوانی ناخواسته، ابتدا شرکت را در Paperclip با گزینهٔ «Require board approval for new agents» بسازید، سپس با «Update existing company» استودیو را روی آن اعمال کنید و استخدام‌ها را تا زمان آمادگی تأیید نکنید.
 
 **محدودیت مهم:** ترتیب گیت‌ها و حدود اختیارات از طریق دستورالعمل عامل‌ها اجرا و در Paperclip ثبت می‌شوند؛ Paperclip به‌طور پیش‌فرض کار را بر اساس وضعیت گیت مسدود نمی‌کند. پیش از استفادهٔ واقعی، مراحل «Remaining live verification» را روی یک شرکت آزمایشی اجرا کنید.

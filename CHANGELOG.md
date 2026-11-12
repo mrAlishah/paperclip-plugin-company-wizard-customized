@@ -22,6 +22,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Re-provisioning on current Paperclip hosts skipped every Wizard-created (`managed`) skill. Skills carrying the Wizard marker are now reconciled; same-slug skills without it are left untouched as user-managed.
 - Multi-file skills: each pinned support file is compared on the host, only missing, stale or wrongly-permissioned files are written, and every write is read back. A skill that cannot be verified is not assigned to agents, and a new company fails visibly. Executable bits are pinned in `source.json`, a pinned LICENSE is required, and a tampered module-required skill fails assembly.
 - Idle provisioning no longer assigns the Board Operations and Hiring Plan issues to an already-active CEO, which would have woken it.
+- The worker no longer assumes Paperclip runs on `http://localhost:3100`. Without `paperclipUrl`/`PAPERCLIP_PUBLIC_URL` it targets the origin of the Paperclip UI that invoked the action, checks that the target runs this plugin install, and fails visibly otherwise. Stored legacy credentials require an explicit `paperclipUrl`, and browser board keys go only to the configured URL or the UI's own origin.
+- Studio previews reload when Gate 1/Gate 2 or a valid authority approval changes. Gate and authority text sits in `wizard-managed` blocks that are refreshed inside operator edits, in the UI and again at provisioning, so the shown and provisioned files agree.
+- Re-running the wizard on an existing company no longer fails with 409 on current Paperclip: existing decision-log and hiring-plan documents are kept, and the wizard manifest and bootstrap binding are updated against their current revision. Unchanged skills no longer receive a category write on every run.
 
 ## [0.8.4] - 2026-11-11
 
