@@ -1205,7 +1205,11 @@ export async function provisionCompanySkills(
       if ((found.description ?? '') !== (skill.description ?? '')) {
         updates.description = skill.description ?? null;
       }
-      if (Array.isArray(skill.categories)) updates.categories = skill.categories;
+      const sameCategories = (a: unknown, b: unknown[]) =>
+        Array.isArray(a) && JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+      if (Array.isArray(skill.categories) && !sameCategories(found.categories, skill.categories)) {
+        updates.categories = skill.categories;
+      }
       if (Object.keys(updates).length > 0) {
         await client.updateCompanySkill(companyId, found.id, updates);
         updated = true;

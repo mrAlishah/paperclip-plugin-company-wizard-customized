@@ -199,3 +199,41 @@ describe('Company Skill reconciliation against list summaries', () => {
     expect(api.createCompanySkill).toHaveBeenCalledOnce();
   });
 });
+
+describe('Company Skill re-run idempotency', () => {
+  it('sends no write for an unchanged skill (same markdown, description and categories)', async () => {
+    const first = client();
+    await provisionCompanySkills(first, company, [skill('stall-detection')], vi.fn(), {
+      continueOnError: true,
+    });
+    const provisioned = first.createCompanySkill.mock.calls[0][1];
+    const api = client();
+    api.listCompanySkills.mockResolvedValue([
+      {
+        ...managed('stall-detection'),
+        markdown: provisioned.markdown,
+        description: 'Wizard skill',
+        categories: ['test'],
+      },
+    ]);
+    await provisionCompanySkills(api, company, [skill('stall-detection')], vi.fn(), {
+      continueOnError: true,
+    });
+    expect(api.updateCompanySkillFile).not.toHaveBeenCalled();
+    expect(api.updateCompanySkill).not.toHaveBeenCalled();
+  });
+
+  it('still updates changed categories', async () => {
+    const api = client();
+    api.listCompanySkills.mockResolvedValue([
+      { ...managed('stall-detection'), markdown: '# stall-detection', description: 'Wizard skill', categories: ['old'] },
+    ]);
+    await provisionCompanySkills(api, company, [skill('stall-detection')], vi.fn(), {
+      continueOnError: true,
+    });
+    expect(api.updateCompanySkill).toHaveBeenCalledWith(company, 'id-stall-detection', {
+      categories: ['test'],
+    });
+  });
+});
+
