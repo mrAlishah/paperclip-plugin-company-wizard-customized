@@ -30,7 +30,8 @@ export async function invokeBoardAction(
   if (!healthResponse.ok)
     throw new Error('Could not check Paperclip authentication. Reload and sign in again.');
   const health = await healthResponse.json();
-  if (health.deploymentMode === 'local_trusted') return action(params);
+  if (health.deploymentMode === 'local_trusted')
+    return action({ ...params, instanceOrigin: origin });
   const url = new URL(origin);
   if (
     url.protocol !== 'https:' &&

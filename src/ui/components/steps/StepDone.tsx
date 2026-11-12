@@ -425,7 +425,7 @@ export function StepDone() {
             href={
               result?.paperclipUrl && result?.issuePrefix
                 ? `${result.paperclipUrl}/${result.issuePrefix}/dashboard`
-                : result?.paperclipUrl || 'http://localhost:3100'
+                : result?.paperclipUrl || '/'
             }
             target="_blank"
             rel="noopener noreferrer"

@@ -208,9 +208,10 @@ describe('browser board action', () => {
     const fetcher = vi.fn().mockResolvedValueOnce(json({ deploymentMode: 'local_trusted' }));
     vi.stubGlobal('fetch', fetcher);
     const action = vi.fn();
-    await invokeBoardAction(action, { mode: 'browser' }, {}, 'http://paperclip.test');
+    await invokeBoardAction(action, { mode: 'browser' }, {}, 'http://127.0.0.1:3200');
     expect(fetcher).toHaveBeenCalledOnce();
-    expect(action).toHaveBeenCalledWith({});
+    // The worker targets the instance that served this UI, never a guessed port.
+    expect(action).toHaveBeenCalledWith({ instanceOrigin: 'http://127.0.0.1:3200' });
   });
 
   it('refuses authenticated non-loopback HTTP before minting a key', async () => {

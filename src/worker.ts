@@ -19,6 +19,7 @@ import { resolveExistingProjects, projectPolicyChanges } from './logic/existing-
 // @ts-ignore — plain JS module, bundled by esbuild
 import { isNewerVersion } from './logic/version.js';
 import { isIdleProvisioning, resolveProvisioningPolicy } from './logic/provisioning-policy.js';
+import { resolvePaperclipUrl } from './logic/paperclip-url.js';
 import { normalizeStudioGates, resolveEffectiveGates } from './logic/studio-gates.js';
 // @ts-ignore
 import { PaperclipClient } from './api/client.js';
@@ -680,16 +681,52 @@ type InstanceExperimentalSettings = {
 /**
  * Resolve the Paperclip connection parameters from plugin config.
  */
-function resolvePaperclipCredentials(cfg: Record<string, string>): {
+function resolvePaperclipCredentials(
+  cfg: Record<string, string>,
+  instanceOrigin?: unknown,
+): {
   url: string;
   email: string;
   password: string;
 } {
+  const email = cfg.paperclipEmail || '';
+  const password = cfg.paperclipPassword || '';
   return {
-    url: cfg.paperclipUrl || process.env.PAPERCLIP_PUBLIC_URL || 'http://localhost:3100',
-    email: cfg.paperclipEmail || '',
-    password: cfg.paperclipPassword || '',
+    url: resolvePaperclipUrl({
+      configuredUrl: configuredPaperclipUrl(cfg),
+      instanceOrigin,
+      hasStoredCredentials: Boolean(email || password),
+    }),
+    email,
+    password,
   };
+}
+
+function configuredPaperclipUrl(cfg: Record<string, unknown>): string | undefined {
+  return (cfg.paperclipUrl as string) || process.env.PAPERCLIP_PUBLIC_URL || undefined;
+}
+
+const verifiedInstances = new Set<string>();
+
+/**
+ * Confirm the target Paperclip runs this exact plugin install (the host passes the
+ * install id as PAPERCLIP_PLUGIN_ID), so a wrong paperclipUrl fails visibly instead
+ * of provisioning into another instance. Unverifiable (401/403) targets proceed.
+ */
+async function assertSameInstance(client: PaperclipClient): Promise<void> {
+  const pluginId = process.env.PAPERCLIP_PLUGIN_ID;
+  if (!pluginId || verifiedInstances.has(client.baseUrl)) return;
+  try {
+    await client._fetch(`/api/plugins/${encodeURIComponent(pluginId)}`);
+  } catch (err) {
+    if ((err as { status?: number }).status === 404) {
+      throw new Error(
+        `The Paperclip instance at ${client.baseUrl} is not the one running this Company Wizard. Check paperclipUrl in the plugin settings.`,
+      );
+    }
+    return;
+  }
+  verifiedInstances.add(client.baseUrl);
 }
 
 /**
@@ -716,6 +753,8 @@ let sharedAuthCache: SharedAuthCache | null = null;
 const SHARED_AUTH_TTL_MS = 5 * 60 * 1000;
 // Browser credentials belong to exactly one invocation, never the legacy cache.
 const browserClientScope = new AsyncLocalStorage<PaperclipClient>();
+// Origin of the Paperclip UI that invoked the current action (used when no paperclipUrl is set).
+const instanceOriginScope = new AsyncLocalStorage<unknown>();
 
 /**
  * Connect to Paperclip, reusing a cached session when one is still valid. Returns a
@@ -726,7 +765,7 @@ const browserClientScope = new AsyncLocalStorage<PaperclipClient>();
 async function connectSharedClient(cfg: Record<string, string>): Promise<PaperclipClient> {
   const browserClient = browserClientScope.getStore();
   if (browserClient) return browserClient;
-  const { url, email, password } = resolvePaperclipCredentials(cfg);
+  const { url, email, password } = resolvePaperclipCredentials(cfg, instanceOriginScope.getStore());
   const key = `${url}|${email}`;
   const client = new PaperclipClient(url, { email, password });
 
@@ -747,6 +786,7 @@ async function connectSharedClient(cfg: Record<string, string>): Promise<Papercl
   }
 
   await client.connect();
+  await assertSameInstance(client);
   sharedAuthCache = {
     key,
     ts: Date.now(),
@@ -1587,8 +1627,9 @@ const plugin = definePlugin({
       handler: (params: Record<string, unknown>) => Promise<unknown>,
     ) => {
       ctx.actions.register(key, async (params, context: PluginPerformActionContext) => {
-        const { credentials, ...actionParams } = params;
-        if (credentials === undefined) return handler(actionParams);
+        const { credentials, instanceOrigin, ...actionParams } = params;
+        if (credentials === undefined)
+          return instanceOriginScope.run(instanceOrigin, () => handler(actionParams));
         try {
           const auth = credentials as { origin?: unknown; token?: unknown } | null;
           if (
@@ -1616,7 +1657,7 @@ const plugin = definePlugin({
           // The invocation must never choose a network destination for board credentials.
           // An internal loopback URL is safe behind a public reverse proxy; otherwise
           // the operator-selected URL must be the UI's exact origin.
-          const target = new URL(resolvePaperclipCredentials(cfg).url);
+          const target = new URL(configuredPaperclipUrl(cfg) || origin.origin);
           const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(target.hostname);
           if (
             target.username ||
@@ -1634,6 +1675,7 @@ const plugin = definePlugin({
           if (client.boardUserId !== context.actor.userId) {
             throw new Error('Browser authorization does not match the invoking board user.');
           }
+          await assertSameInstance(client);
           try {
             return await browserClientScope.run(client, () => handler(actionParams));
           } finally {
@@ -3464,14 +3506,13 @@ const plugin = definePlugin({
 
   // Called by the "Test Configuration" button in the plugin settings UI.
   async onValidateConfig(config: Record<string, unknown>) {
-    const paperclipUrl =
-      (config.paperclipUrl as string) ||
-      process.env.PAPERCLIP_PUBLIC_URL ||
-      'http://localhost:3100';
+    const paperclipUrl = configuredPaperclipUrl(config);
     try {
       const templates = loadTemplates(await ensureTemplatesDir(config as Record<string, string>));
       if (templates.loadErrors.length > 0) return { ok: false, errors: templates.loadErrors };
       if (!config.paperclipEmail && !config.paperclipPassword) {
+        // Without a configured URL the wizard uses the invoking UI's origin at action time.
+        if (!paperclipUrl) return { ok: true };
         // Settings validation has no browser credential. Check connectivity only;
         // the wizard's check-auth action verifies the actual board identity.
         const response = await fetch(`${paperclipUrl.replace(/\/$/, '')}/api/companies`, {
@@ -3481,6 +3522,9 @@ const plugin = definePlugin({
           throw new Error(`Paperclip connectivity check failed (${response.status}).`);
         }
         return { ok: true };
+      }
+      if (!paperclipUrl) {
+        throw new Error('Stored login credentials require paperclipUrl in the plugin settings.');
       }
       const client = new PaperclipClient(paperclipUrl, {
         email: (config.paperclipEmail as string) || '',
