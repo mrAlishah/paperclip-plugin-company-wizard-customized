@@ -262,4 +262,3 @@ describe('Company Skill re-run idempotency', () => {
     });
   });
 });
-
