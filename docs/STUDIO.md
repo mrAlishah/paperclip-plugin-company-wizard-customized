@@ -48,7 +48,7 @@ The CEO, and some other roles, also receive `*-fallback` skills. These are the W
 
 1. Review and approve the pending hires in Paperclip. The Wizard never auto-approves.
 2. Connect the AI providers for this company (Claude Code / Codex), with the budgets and concurrency you want.
-3. In the Wizard's Done step, run **Start bootstrap**. The CEO sets up goals, projects and labels, claims Board Operations and Hiring Plan, and creates the template issues in `backlog`. It starts no Studio workflow.
+3. In the Wizard's Done step, run **Start bootstrap**. The CEO sets up goals, projects and labels and creates the template issues in `backlog`, **unassigned**, each with `Intended owner: <role>` as its first line, then marks the bootstrap issue `done`. It leaves Board Operations and Hiring Plan unassigned, assigns no agent (pending hires cannot be assigned and every assignment wakes its agent), and starts no Studio workflow. After approving hires, assign each issue to its intended owner when you want that work to start.
 4. Routines: assign the agent named in the provisioning warning to any unassigned routine when you resume it. Resume **Stall detection** if you want stall recovery. Keep **Backlog grooming** and **Auto-assign** paused until a workflow has passed Gate 2, because they generate and assign work. Resume **Dependency audit** and **Release readiness** only when a repository exists.
 5. Submit work through the **Submit a Studio request** issue: the workflow, target, goals and constraints, and any per-request gate modes. Then assign it to the CEO. That assignment is what starts a workflow.
 
@@ -104,7 +104,7 @@ Use one disposable company on a non-production instance:
 **فعال‌سازی امن:**
 ۱. استخدام‌های در انتظار را در Paperclip بررسی و تأیید کنید (Wizard هرگز خودکار تأیید نمی‌کند).
 ۲. ارائه‌دهندگان هوش مصنوعی (Claude Code / Codex) را با بودجه و محدودیت هم‌زمانی دلخواه متصل کنید.
-۳. در مرحلهٔ پایانی Wizard، **Start bootstrap** را اجرا کنید. مدیرعامل فقط ساختار را می‌سازد و کارها را در وضعیت `backlog` ایجاد می‌کند.
+۳. در مرحلهٔ پایانی Wizard، **Start bootstrap** را اجرا کنید. مدیرعامل فقط ساختار را می‌سازد و کارها را در وضعیت `backlog` و بدون واگذاری به عامل‌ها ایجاد می‌کند؛ مالک هر کار در خط اول توضیح آن (`Intended owner`) ثبت می‌شود و پس از تأیید استخدام، شما آن را واگذار می‌کنید.
 ۴. روتین‌ها را با احتیاط از حالت توقف خارج کنید: «Backlog grooming» و «Auto-assign» را تا عبور یک گردش‌کار از گیت ۲ متوقف نگه دارید.
 ۵. درخواست خود را در کار **Submit a Studio request** بنویسید (نوع گردش‌کار، هدف، محدودیت‌ها) و آن را به مدیرعامل واگذار کنید؛ گردش‌کار فقط از همین لحظه شروع می‌شود.
 

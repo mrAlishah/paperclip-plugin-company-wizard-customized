@@ -3275,7 +3275,7 @@ const plugin = definePlugin({
             { issue: hiringPlanIssue, label: 'Hiring Plan' },
           ]) {
             if (!govIssue.issue?.id) continue;
-            // Idle provisioning: an assignment would wake the CEO; bootstrap claims them.
+            // Idle provisioning: an assignment would wake the CEO; the operator assigns them after activation.
             if (ceoPendingApproval || provisioningPolicy.deferBootstrap) continue;
             try {
               await client.updateIssue(govIssue.issue.id, { assigneeAgentId: ceoAgentId });

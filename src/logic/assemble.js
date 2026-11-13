@@ -1527,10 +1527,21 @@ export async function assembleCompany({
         }
       }
 
+      // Idle companies hire through board approval: pending agents cannot be
+      // assigned, and every assignment wakes its agent, so record the owner only.
+      const idleOwnerOnly = isIdleProvisioning(provisioningPolicy);
       bootstrap += renderMeta([
         [
           'assigneeAgentId',
-          !isUserAssignment && issue.assignTo ? `→ "${issue.assignTo}"` : undefined,
+          !idleOwnerOnly && !isUserAssignment && issue.assignTo
+            ? `→ "${issue.assignTo}"`
+            : undefined,
+        ],
+        [
+          'intendedOwner',
+          idleOwnerOnly && !isUserAssignment && issue.assignTo
+            ? `"${issue.assignTo}" (leave unassigned; see Idle Activation Policy)`
+            : undefined,
         ],
         ['assigneeUserId', isUserAssignment ? '→ board user' : undefined],
         [
@@ -1608,11 +1619,13 @@ export async function assembleCompany({
       bootstrap += `- The CEO timer heartbeat is **disabled**. Explicit wakes (Start bootstrap, assignments, comments) still work; do not re-enable the timer yourself.\n`;
     }
     if (provisioningPolicy.deferBootstrap) {
-      bootstrap += `- This bootstrap issue stays unassigned until the operator runs **Start bootstrap**. The Board Operations and Hiring Plan issues were also left unassigned so that nothing woke you; assign both to yourself as the first bootstrap step.\n`;
+      bootstrap += `- This bootstrap issue stays unassigned until the operator runs **Start bootstrap**. The Board Operations and Hiring Plan issues are also left unassigned; do not assign them to yourself or anyone during this bootstrap. The operator assigns them after activation.\n`;
     }
     if (provisioningPolicy.issueStatus) {
       bootstrap += `- Create every agent-owned issue below with \`status: "${provisioningPolicy.issueStatus}"\`. Move one to \`todo\` only when an operator request (and any applicable gate) authorizes that work.\n`;
     }
+    bootstrap += `- Agent hires may still await board approval, and every assignment wakes its agent. Create each agent-owned issue **unassigned**: put \`Intended owner: <role>\` as the first line of its description (the \`intendedOwner\` field) and never set \`assigneeAgentId\` during this bootstrap — not to yourself, not to any teammate. Board-user assignments (\`assigneeUserId\`) are fine.\n`;
+    bootstrap += `- Pending hires do not block this bootstrap. When the objects above exist, mark this issue \`done\` with a summary listing each issue's intended owner and the hires still awaiting approval. Do not move it to review or request confirmation for hire approvals; the operator assigns owners after approving hires.\n`;
     bootstrap += `\n`;
   }
 

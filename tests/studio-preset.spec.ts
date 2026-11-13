@@ -32,6 +32,55 @@ async function assembleStudio(studioGates?: Record<string, string>, authority?: 
   return { preset, outputDir, result, read };
 }
 
+const section = (doc: string, heading: string) => {
+  const start = doc.indexOf(`\n## ${heading}\n`);
+  const next = doc.indexOf('\n## ', start + 1);
+  return doc.slice(start, next === -1 ? undefined : next);
+};
+
+describe('idle bootstrap ownership', () => {
+  it('records intended owners without assigning agents or the CEO in the studio bootstrap', async () => {
+    const { outputDir, read } = await assembleStudio();
+    try {
+      const bootstrap = await read('BOOTSTRAP.md');
+      const issues = section(bootstrap, 'Issues');
+      expect(issues).not.toContain('**assigneeAgentId**');
+      expect(issues).toContain('**intendedOwner**: "product-owner"');
+      expect(issues).toContain('**intendedOwner**: "ux-researcher"');
+      expect(issues).toContain('**assigneeUserId**: → board user');
+      const policy = section(bootstrap, 'Idle Activation Policy');
+      expect(policy).toContain('do not assign them to yourself or anyone');
+      expect(policy).not.toContain('assign both to yourself');
+      expect(policy).toContain('Intended owner: <role>');
+      expect(policy).toContain('Pending hires do not block this bootstrap');
+      expect(policy).toContain('mark this issue `done`');
+    } finally {
+      await rm(outputDir, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps direct agent assignment for presets without idle provisioning', async () => {
+    const preset = await readJson('presets/fast/preset.meta.json');
+    const outputDir = await mkdtemp(join(tmpdir(), 'non-idle-preset-'));
+    try {
+      const result = await assembleCompany({
+        companyName: 'Fast',
+        templatesDir,
+        outputDir,
+        moduleNames: preset.modules,
+        extraRoleNames: preset.roles ?? [],
+        provisioningPolicy: resolveProvisioningPolicy(preset),
+      });
+      const bootstrap = await readFile(join(result.companyDir, 'BOOTSTRAP.md'), 'utf-8');
+      expect(section(bootstrap, 'Issues')).toContain('**assigneeAgentId**: →');
+      expect(bootstrap).not.toContain('intendedOwner');
+      expect(bootstrap).not.toContain('## Idle Activation Policy');
+    } finally {
+      await rm(outputDir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('studio preset', () => {
   it('provisions an idle company with human gates by default', async () => {
     const { outputDir, result, read } = await assembleStudio();
