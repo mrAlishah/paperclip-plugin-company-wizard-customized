@@ -119,7 +119,7 @@ API version 1 and declared capability checks remain enabled. There is deliberate
 | Managed worktrees | Preserve assigned branch identity and reusable workspace records; no cleanup shortcut or `--delete-branch` merge | `server/src/services/heartbeat.ts`; `server/src/routes/execution-workspaces.ts` |
 | Routines | Title accepts the legacy `name` key; `concurrencyPolicy` is normalized to the accepted enum before create/sync, so a bad template value degrades instead of losing the routine | `packages/shared/src/validators/routine.ts`; `server/src/routes/routines.ts` |
 | Review gates | An author-only stage fails participant selection (`No eligible <review\|approval> participant is configured for this issue`); after 3 agent rounds the stage escalates to the responsible/creating human | `server/src/services/issue-execution-policy.ts` |
-| Agent instructions | Skills are named by Skills Store slug, and shared docs are referenced as `docs/<file>.md` from the agent working directory; only `AGENTS.md` uses the file-relative `../../docs/` form | `packages/adapters/claude-local/src/server/skills.ts`; assembled `agents/<role>/AGENTS.md` |
+| Agent instructions | Skills are named by Skills Store slug, and each agent's `AGENTS.md` links its shared docs as `docs/<file>.md` relative to itself, and the Wizard copies those docs into `agents/<role>/docs/`, because the native runner bundles only the instructions directory (no `../../docs`) and runs from a different working directory | `packages/adapters/claude-local/src/server/skills.ts`; `server/src/services/agent-instructions.ts` (recursive bundle listing, symlinks skipped); assembled `agents/<role>/AGENTS.md` |
 
 ### Concurrency is conditional
 
