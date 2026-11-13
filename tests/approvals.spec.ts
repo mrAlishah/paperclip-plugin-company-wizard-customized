@@ -297,4 +297,30 @@ describe('explicit bootstrap start', () => {
       error: expect.stringContaining('deferred'),
     });
   });
+
+  it.each([
+    { executionAgentId: 'ceo-a', started: true },
+    { executionAgentId: 'other-agent', started: false },
+  ])(
+    'reports the assignment-started run instead of a deferral, without another heartbeat: %j',
+    async ({ executionAgentId, started }) => {
+      const { wake } = mockBootstrap();
+      wake.mockResolvedValue({
+        status: 'skipped',
+        reason: 'issue_execution_deferred',
+        message: 'Wakeup was deferred because this issue is already being executed by CEO.',
+        issueId: 'bootstrap-a',
+        executionRunId: 'run-assigned',
+        executionAgentId,
+      });
+      const harness = await createHarness();
+      const result: any = await harness.performAction('start-bootstrap', params);
+      if (started) {
+        expect(result).toEqual({ started: true, runId: 'run-assigned', startedBy: 'assignment', warnings: [] });
+      } else {
+        expect(result).toMatchObject({ started: false, error: expect.stringContaining('deferred') });
+      }
+      expect(wake).toHaveBeenCalledOnce();
+    },
+  );
 });
