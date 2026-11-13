@@ -14,9 +14,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `studio-workflows` module and `studio` preset (opt-in): an AI-Native Product Engineering Studio master company with three single-owner workflows, a CEO orchestration skill, a CTO technical-design skill, and Gate 1/Gate 2 modes (`human`, `delegated`, `auto`; default `human`). Modes come from the preset, can be overridden per gate with the `studioGates` provisioning parameter, and are documented as instruction-level, not platform-enforced.
 - Studio decision-gate selectors (Gate 1 and Gate 2, default `human`) on the shared review step for the manual and AI paths. `delegated` and `auto` apply only with a complete, confirmed, past-dated operator approval of the versioned `docs/authority-matrix.md`; otherwise the gate fails closed to `human` at provisioning.
 - `studio-product-definition` (Product Owner) and `studio-prototyping` (UI Designer) skills for the PRD and prototype that feed the two gates.
-- `docs/STUDIO.md`: capabilities, role ownership, enabling, gate configuration, safe activation, limitations, live verification steps, and Persian operator guidance.
+- `docs/STUDIO.md`: capabilities, role ownership, enabling, gate configuration, safe activation, limitations and live verification steps.
 - Studio state document (`company-wizard-studio` on Board Operations): gate modes, the authority approval bound to the SHA-256 of the provisioned matrix, and every `docs/*.md` file with its checksum, base64-encoded. Paperclip's company export carries it; on **Update existing company** the Wizard validates it and restores gates, approval and documents. Files that fail their checksum are dropped, and delegated/auto gates restore as human unless the approval still matches the matrix.
 - Studio preflight on the review step: shows whether new hires need board approval, whether agents await approval, and what saved Studio state was restored.
+
+### Changed
+
+- Studio is language-neutral: the CEO's executive decision brief, the workflow tables and the Studio guide no longer require Persian output, English/Persian translation or bilingual documentation, and set no default output language. Agents follow the language of the operator's request. The Persian operator section of `docs/STUDIO.md` was removed.
+- Studio phases are owned only by their designated specialist. The CEO orchestrates, reviews and escalates: when a phase owner is not hired, pending, paused or blocked, the phase stops and the CEO asks the operator; a substitute (including the CEO) needs explicit, recorded operator approval. A role that holds a Studio specialist skill only because the specialist is absent (for example the CEO) may use it only after that approval, and specialists mark a phase `blocked` instead of handing off partial work.
+- An authority approval restored from a saved Studio state applies only to the company it was recorded for. An imported company restores both gates as `human` and shows the source approval as a historical record until the operator approves the matrix for that company.
 
 ### Fixed
 

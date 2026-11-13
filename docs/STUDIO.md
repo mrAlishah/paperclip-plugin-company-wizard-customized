@@ -17,7 +17,7 @@ The `studio` preset provisions a reusable **master company**: a complete product
 
 | Capability | Owner (primary) | Studio skill or module |
 | --- | --- | --- |
-| Supervision, gates, executive (Persian) reporting | CEO | `studio-orchestration` |
+| Supervision, gates, executive reporting | CEO | `studio-orchestration` |
 | Product definition, PRD, acceptance criteria, delivery planning | Product Owner | `studio-product-definition`, `backlog`, `auto-assign` |
 | Market, user and innovation research; user flows | UX Researcher | `market-analysis`, `ux-review` |
 | UI, screens, interactive prototype | UI Designer | `studio-prototyping`, `design-review` |
@@ -27,9 +27,9 @@ The `studio` preset provisions a reusable **master company**: a complete product
 | Threat modeling, security review | Security Engineer | `threat-model`, `security-review`, `pr-security-review` |
 | Non-author code review and merge gate | Code Reviewer | `code-review`, `verification-before-completion` |
 | CI, dependencies, release preparation | DevOps | `dependency-audit`, `release-process`, `infra-review` |
-| Bilingual docs, user guides, What's New | Technical Writer | `project-docs` |
+| Documentation, user guides, What's New | Technical Writer | `project-docs` |
 
-The CEO, and some other roles, also receive `*-fallback` skills. These are the Wizard's safety net: a fallback only acts when the primary owner is absent, so no phase ever has two active owners.
+Some roles also receive `*-fallback` skills from shared modules (for example backlog health or stall detection). Studio phases are not handed to a fallback automatically. If a specialist role is not part of the company, its Studio skill is still installed on the next role in its owner chain (often the CEO), but only as a capability: the skill tells that role not to start the phase without your explicit, recorded approval. When a phase owner is not hired, is pending approval, paused or blocked, the CEO stops the workflow at that phase and escalates to you; another role, including the CEO, takes a phase only with your explicit approval, recorded on the parent issue. The CEO reviews deliverables and returns incomplete ones to their owner instead of completing them itself.
 
 ## Enabling the Studio
 
@@ -72,13 +72,16 @@ The CEO, and some other roles, also receive `*-fallback` skills. These are the W
 - `companiesDir` is required: set it to this instance's companies directory (for example `~/.paperclip/instances/default/companies`). The worker cannot see the instance home, so the Wizard does not guess. Each directory is bound to one Paperclip instance by a `.company-wizard-instance.json` marker.
 - A re-run refreshes only the `wizard-managed:bootstrap` block of the bootstrap issue. A bootstrap issue created by an earlier Wizard version has no marker and is left unchanged (the run warns).
 - Paperclip issue updates have no revision check; the Wizard re-reads the description immediately before writing its block.
+- **Automatic native retries (Paperclip).** When a native run fails after starting, Paperclip's recovery resumes the same run up to 3 times within about a minute (`maxAttempts: 3`, not configurable). Pausing the agent stops further attempts; a board **Cancel** of the failed run ends the pending retry and settles its accounting. The Wizard does not change this behavior.
+- **Codex session recovery.** Paperclip keeps one saved Codex session per agent and issue. An `issue_assigned` wake starts a fresh session; comment and child-completion wakes resume the saved one. A resumed run can fail before reaching the model with `pending_accounting_reconciliation` (seen once in testing, not reproduced in later resumed runs). If it happens, cancel the failed run, then continue on a new issue or with a fresh-session wake.
+- **Subscription usage.** With a ChatGPT/Codex subscription connection, Paperclip records cost as `subscription_included` ($0.00). Its budgets count billed cents, so they do not cap subscription usage; your plan's quota is the real limit. Paperclip does not cap the number of on-demand runs either, so supervise runs while a workflow is active.
 
 ## Export and import
 
 Paperclip's company export keeps agents, routines (paused), issues with their documents, and skills with support files. It does not keep company `docs/` (gate and authority documents) or support-file executable bits, and it truncates issue descriptions (about 1,200 characters). The Wizard therefore saves a Studio state document (`company-wizard-studio` on Board Operations) that the export carries.
 
 1. Export with company, agents, projects, issues and skills; import into a new company with **automations paused**. Imported agents start paused with the timer heartbeat off. They are not hire requests, so importing is itself the approval. The company's hire-approval setting is imported.
-2. In the Wizard choose **Update existing company**, pick the imported company and the `studio` preset. On the review step the Wizard restores the saved gates, the authority approval and the documents after checking every checksum. An approval is restored only if it still matches the saved matrix; otherwise both gates restore as `human`.
+2. In the Wizard choose **Update existing company**, pick the imported company and the `studio` preset. On the review step the Wizard restores the saved gate settings and the documents after checking every checksum. An authority approval belongs to the company it was given for: in an imported company the source company's approval is shown as a historical record only, both gates restore as `human`, and `delegated`/`auto` take effect only after you approve the authority matrix for the imported company. (A re-run on the original company keeps its own approval if it still matches the saved matrix.)
 3. Provision. The Wizard writes the documents, points the agents at them, adopts the imported skills (restoring `find-polluter.sh`'s executable bit) and refreshes the truncated bootstrap issue. A second run changes nothing.
 4. Paperclip's bundled skills (for example `paperclip-board`) are imported with a `-2` suffix when the instance already has them; agents keep their assignment to the renamed copies.
 
@@ -90,26 +93,5 @@ Use one disposable company on a non-production instance:
 2. Open the Skills Store: `systematic-debugging` lists its support files, `find-polluter.sh` is executable, and each Superpowers skill includes `LICENSE`.
 3. Re-run the Wizard against the same company: no duplicate skills; unchanged skills produce no writes.
 4. Approve hires, run Start bootstrap once: a single CEO run; template issues created in `backlog`; no other agent wakes.
-5. Export and import as described above, then confirm the same idle state (paused routines, timer heartbeats off, no runs), identical document checksums and the restored gates.
+5. Export and import as described above, then confirm the same idle state (paused routines, timer heartbeats off, no runs), identical document checksums, and that both gates restored as `human` with the source approval shown only as a historical record.
 6. Delete the disposable companies afterwards.
-
----
-
-## راهنمای کوتاه اپراتور (فارسی)
-
-**استودیو چیست؟** پریست `studio` یک «شرکت مادر» قابل‌استفادهٔ مجدد می‌سازد: تیم کامل مهندسی محصول که تا زمانی که شما آن را فعال نکنید و درخواستی ثبت نکنید، **بی‌کار (idle)** می‌ماند. پریست‌های اصلی Wizard تغییری نکرده‌اند.
-
-**گیت‌ها:** گیت ۱ (جهت محصول) پیش از نمونه‌سازی UI/UX و گیت ۲ (مجوز ساخت) پیش از هرگونه کدنویسی تولیدی. هر گیت جداگانه روی `human`، `delegated` یا `auto` تنظیم می‌شود و پیش‌فرض هر دو `human` (تصمیم با اپراتور) است. حالت‌های `delegated` و `auto` فقط با تأیید کامل «ماتریس اختیارات» (`docs/authority-matrix.md`: نسخه، نام تأییدکننده، تاریخ و تأیید صریح) فعال می‌شوند؛ در غیر این صورت Wizard آن گیت را خودکار به `human` برمی‌گرداند.
-
-**فعال‌سازی امن:**
-۱. استخدام‌های در انتظار را در Paperclip بررسی و تأیید کنید (Wizard هرگز خودکار تأیید نمی‌کند).
-۲. ارائه‌دهندگان هوش مصنوعی (Claude Code / Codex) را با بودجه و محدودیت هم‌زمانی دلخواه متصل کنید.
-۳. در مرحلهٔ پایانی Wizard، **Start bootstrap** را اجرا کنید. مدیرعامل فقط ساختار را می‌سازد و کارها را در وضعیت `backlog` و بدون واگذاری به عامل‌ها ایجاد می‌کند؛ مالک هر کار در خط اول توضیح آن (`Intended owner`) ثبت می‌شود و پس از تأیید استخدام، شما آن را واگذار می‌کنید.
-۴. روتین‌ها را با احتیاط از حالت توقف خارج کنید: «Backlog grooming» و «Auto-assign» را تا عبور یک گردش‌کار از گیت ۲ متوقف نگه دارید.
-۵. درخواست خود را در کار **Submit a Studio request** بنویسید (نوع گردش‌کار، هدف، محدودیت‌ها) و آن را به مدیرعامل واگذار کنید؛ گردش‌کار فقط از همین لحظه شروع می‌شود.
-
-**فراخوانی مدل هنگام استخدام:** Paperclip هر عامل جدید یا تغییرکرده را با یک «hello probe» (یک درخواست کوتاه به مدل) آزمایش می‌کند. Wizard برای استودیو گزینهٔ «Require board approval for new agents» را روی شرکت جدید فعال می‌کند و شرکت موجودِ بدون این گزینه را نمی‌پذیرد؛ تا وقتی استخدامی را تأیید نکنید، هیچ آزمایشی اجرا نمی‌شود.
-
-**انتقال (Export/Import):** پس از Import، در Wizard گزینهٔ «Update existing company» را برای شرکت واردشده اجرا کنید. Wizard تنظیمات گیت‌ها، تأیید ماتریس اختیارات و اسناد را پس از بررسی checksum بازیابی می‌کند؛ اگر شواهد تأیید معتبر نباشد، هر دو گیت `human` می‌شوند.
-
-**محدودیت مهم:** ترتیب گیت‌ها و حدود اختیارات از طریق دستورالعمل عامل‌ها اجرا و در Paperclip ثبت می‌شوند؛ Paperclip به‌طور پیش‌فرض کار را بر اساس وضعیت گیت مسدود نمی‌کند. پیش از استفادهٔ واقعی، مراحل «Remaining live verification» را روی یک شرکت آزمایشی اجرا کنید.
