@@ -61,6 +61,42 @@ function isEnrichmentFragment(name) {
   return name === 'LENSES.md' || name === 'DONE.md' || name.endsWith('.bar.md');
 }
 
+const SHARED_DOCS_INTRO =
+  'Reference docs relevant to your role. These paths, like `HEARTBEAT.md`, `SOUL.md` and `TOOLS.md`, are relative to this AGENTS.md — under the Paperclip runner that is your read-only instruction root, not your working directory. The company keeps the editable originals in its `docs/` folder.';
+const LEGACY_SHARED_DOCS_INTRO =
+  'Reference docs relevant to your role (paths are relative to this AGENTS.md, in the shared company docs dir):';
+
+/**
+ * Copies every company doc an agent's AGENTS.md links (`docs/<file>.md`) into
+ * `agents/<role>/docs/`, so the links resolve inside the instructions bundle
+ * the host builds from that directory (it never includes `../../docs`). Also
+ * migrates links written by earlier versions. Idempotent; run it again after
+ * company docs change so the copies stay current.
+ */
+export async function syncAgentSharedDocs(companyDir) {
+  const agentsDir = join(companyDir, 'agents');
+  if (!(await exists(agentsDir))) return;
+  for (const role of await readdir(agentsDir, { withFileTypes: true })) {
+    if (!role.isDirectory()) continue;
+    const agentsMd = join(agentsDir, role.name, 'AGENTS.md');
+    if (!(await exists(agentsMd))) continue;
+    const before = await readFile(agentsMd, 'utf-8');
+    const text = before
+      .replace(LEGACY_SHARED_DOCS_INTRO, SHARED_DOCS_INTRO)
+      .replaceAll('`../../docs/', '`docs/');
+    if (text !== before) await writeFile(agentsMd, text);
+    const linked = new Set(
+      [...text.matchAll(/`docs\/([A-Za-z0-9][\w.-]*\.md)`/g)].map((m) => m[1]),
+    );
+    for (const doc of linked) {
+      const source = join(companyDir, 'docs', doc);
+      if (!(await exists(source))) continue;
+      await mkdir(join(agentsDir, role.name, 'docs'), { recursive: true });
+      await copyFile(source, join(agentsDir, role.name, 'docs', doc));
+    }
+  }
+}
+
 async function readJson(p) {
   if (!(await exists(p))) return null;
   return JSON.parse(await readFile(p, 'utf-8'));
@@ -835,9 +871,9 @@ export async function assembleCompany({
   // 5. Add ROLE-RELEVANT shared doc references to each agent's AGENTS.md.
   // Each agent only references docs from modules that touch its role — a code
   // reviewer no longer gets the marketing/vision templates, etc. The CEO is the
-  // coordinator, so it still sees every doc. Paths are RELATIVE to the agent's
-  // home (its adapterConfig.cwd is the company dir), which keeps them valid even
-  // if the company directory is renamed (e.g. collision-suffixed).
+  // coordinator, so it still sees every doc. syncAgentSharedDocs() then copies
+  // each referenced doc next to AGENTS.md, so the links resolve inside the
+  // instructions bundle wherever the host runs the agent.
   const finalDocsDir = join(companyDir, 'docs');
   if (await exists(finalDocsDir)) {
     const docs = (await readdir(finalDocsDir)).sort();
@@ -856,15 +892,15 @@ export async function assembleCompany({
         });
         if (relevantDocs.length === 0) continue;
 
-        let docRefs =
-          '\n## Shared Documentation\n\nReference docs relevant to your role (paths are relative to this AGENTS.md, in the shared company docs dir):\n';
+        let docRefs = `\n## Shared Documentation\n\n${SHARED_DOCS_INTRO}\n`;
         for (const doc of relevantDocs) {
-          docRefs += `\nRead: \`../../docs/${doc}\`\n`;
+          docRefs += `\nRead: \`docs/${doc}\`\n`;
         }
         await appendToFile(agentsMd, docRefs);
       }
     }
   }
+  await syncAgentSharedDocs(companyDir);
 
   // 5b. Rewrite `$AGENT_HOME/<file>` file references to paths RELATIVE to the
   // agent's AGENTS.md.
@@ -874,7 +910,7 @@ export async function assembleCompany({
   // injects that file and instructs the model to "resolve any relative file
   // references from <dir of instructionsFilePath>". So a sibling reference written
   // as `HEARTBEAT.md` / `skills/x.md` resolves correctly regardless of the agent's
-  // runtime cwd, and shared docs are reached via `../../docs/<doc>`. We therefore
+  // runtime cwd, and shared docs are copied next to it as `docs/<doc>`. We therefore
   // strip the `$AGENT_HOME/` prefix from file references (→ relative). Bare
   // `$AGENT_HOME` (no trailing slash) is left untouched: it is prose about the
   // runtime home env var the adapter still sets (life/memory/knowledge live there),

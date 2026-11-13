@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import manifest from './manifest.js';
 // @ts-ignore — plain JS modules, bundled by esbuild
-import { assembleCompany, toPascalCase } from './logic/assemble.js';
+import { assembleCompany, syncAgentSharedDocs, toPascalCase } from './logic/assemble.js';
 // @ts-ignore — plain JS module, bundled by esbuild
 import { ensureSkillFrontmatter, WIZARD_SKILL_MARKER } from './logic/resolve.js';
 // @ts-ignore — plain JS modules, bundled by esbuild
@@ -973,7 +973,7 @@ function formatRoleName(role: string): string {
  * `instructionsFilePath = rootPath/entryFile` on the agent's adapterConfig. Every
  * local adapter (codex/claude/acpx) reads `instructionsFilePath`, injects its
  * content, and tells the model to resolve relative file references from its
- * directory — so the assembled `HEARTBEAT.md` / `skills/<x>.md` / `../../docs/<y>.md`
+ * directory — so the assembled `HEARTBEAT.md` / `skills/<x>.md` / `docs/<y>.md`
  * references resolve correctly without any absolute paths, and existing managed
  * agents are migrated to external in a single call.
  */
@@ -2014,6 +2014,8 @@ const plugin = definePlugin({
           for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
             const rel = base ? `${base}/${entry.name}` : entry.name;
             const full = path.join(dir, entry.name);
+            // Per-agent doc copies are regenerated from docs/ after overrides; edit the originals.
+            if (entry.isDirectory() && /^agents\/[^/]+\/docs$/.test(rel)) continue;
             if (entry.isDirectory()) {
               collectMdFiles(full, rel);
             } else if (entry.name.endsWith('.md')) {
@@ -2542,6 +2544,16 @@ const plugin = definePlugin({
           issueId,
           idempotencyKey: `company-wizard-bootstrap:${issueId}`,
         });
+        // Assigning the issue above already woke the CEO; Paperclip defers this
+        // trigger into that run, which is the bootstrap run.
+        if (
+          run?.status === 'skipped' &&
+          run.reason === 'issue_execution_deferred' &&
+          typeof run.executionRunId === 'string' &&
+          run.executionAgentId === agentId
+        ) {
+          return { started: true, runId: run.executionRunId, startedBy: 'assignment', warnings };
+        }
         if (!run || run.status === 'skipped') {
           return {
             started: false,
@@ -2867,6 +2879,8 @@ const plugin = definePlugin({
             log(`✎ Override: ${relPath}${synced !== content ? ' (gate settings refreshed)' : ''}`);
           }
         }
+
+        await syncAgentSharedDocs(companyDir);
 
         if (!existingCompanyId) {
           prepareLocalProjectWorkspace(assembleResult.mainProject, companyDir, log, gitIdentity);
