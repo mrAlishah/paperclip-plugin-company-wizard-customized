@@ -25,9 +25,9 @@ The studio is **idle until the operator submits a request** (the "Submit a Studi
 | Threat modeling and security review | `security-engineer` |
 | Non-author code review and merge gate | `code-reviewer` |
 | CI, dependencies, release preparation | `devops` |
-| Bilingual (English/Persian) docs, user guides, What's New | `technical-writer` |
+| Documentation, user guides, What's New | `technical-writer` |
 
-When a role is not hired, its phase falls back along the capability owner chain shown in each agent's installed skills; the CEO assigns the fallback explicitly and never splits one phase between two owners.
+When a phase owner is not hired, is pending approval, paused or blocked, the phase stops: the CEO records the blocker on the parent issue and escalates to the operator. Another role, including the CEO, takes the phase only with the operator's explicit, recorded approval. One phase never has two owners.
 
 ## Workflow 1 — New Idea → MVP
 
@@ -37,7 +37,7 @@ When a role is not hired, its phase falls back along the capability owner chain 
 | 2 | Problem, market and user discovery | `ux-researcher` | `MARKET-ANALYSIS.md`, research notes with sources | `product-owner` |
 | 3 | Product definition and PRD | `product-owner` | PRD with acceptance criteria and MVP scope | `cto` |
 | 4 | Architecture and technical design | `cto` | `ARCHITECTURE.md`, `TECHNICAL-DESIGN.md`, `IMPLEMENTATION-PLAN.md` | `ceo` |
-| 5 | Gate 1 — product direction | `ceo` | `gate-1-decision` document, Persian executive brief | `ux-researcher` |
+| 5 | Gate 1 — product direction | `ceo` | `gate-1-decision` document, executive decision brief | `ux-researcher` |
 | 6 | User flows | `ux-researcher` | User flows and journey map | `ui-designer` |
 | 7 | MVP screens and interactive prototype | `ui-designer` | Screen drafts, prototype link where supported, design rationale | `ceo` |
 | 8 | Gate 2 — build authorization | `ceo` | `gate-2-decision` document with approved scope | `product-owner` |
@@ -46,7 +46,7 @@ When a role is not hired, its phase falls back along the capability owner chain 
 | 11 | Verification | `qa` | Verification evidence on each issue | `code-reviewer` |
 | 12 | Code review and merge | `code-reviewer` | Merged PRs | `devops` |
 | 13 | Release preparation | `devops` | Release notes, deployment readiness (deploy only with operator approval) | `technical-writer` |
-| 14 | Documentation | `technical-writer` | English/Persian user guide and What's New | `ceo` |
+| 14 | Documentation | `technical-writer` | User guide and What's New | `ceo` |
 | 15 | Sprint report | `ceo` | Status report with links and verified screenshots where available | operator |
 
 Security: the `security-engineer` adds a threat model during phase 4 on the `cto`'s issue and a security review stage for security-relevant PRs; it does not own a separate phase.
@@ -66,7 +66,7 @@ Security: the `security-engineer` adds a threat model during phase 4 on the `cto
 | 9 | Verification | `qa` | Verification evidence | `code-reviewer` |
 | 10 | Code review and merge | `code-reviewer` | Merged PRs | `devops` |
 | 11 | Release preparation | `devops` | Release notes, readiness | `technical-writer` |
-| 12 | Documentation | `technical-writer` | English/Persian docs and What's New | `ceo` |
+| 12 | Documentation | `technical-writer` | Docs and What's New | `ceo` |
 
 Gate 1 may be recorded as not applicable only when the operator's request says the change does not alter product direction or UX. For forks, keep divergence from upstream low and isolate customizations.
 
@@ -84,6 +84,6 @@ Gate 1 may be recorded as not applicable only when the operator's request says t
 | 8 | Verification | `qa` | Regression evidence | `code-reviewer` |
 | 9 | Code review and merge | `code-reviewer` | Merged PRs | `devops` |
 | 10 | Release preparation | `devops` | Release notes, readiness | `technical-writer` |
-| 11 | Documentation | `technical-writer` | English/Persian migration and operator notes | `ceo` |
+| 11 | Documentation | `technical-writer` | Migration and operator notes | `ceo` |
 
 Gate 1 applies only when a modernization step changes product behavior or UX; the CEO then runs it before that step's design work.

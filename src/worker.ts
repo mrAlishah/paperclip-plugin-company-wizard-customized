@@ -2692,7 +2692,7 @@ const plugin = definePlugin({
           try {
             const document = await client.getIssueDocument(issue.id, STUDIO_STATE_DOCUMENT_KEY);
             if (document?.companyId === companyId && document?.issueId === issue.id) {
-              restore = restoreStudioState(document.body);
+              restore = restoreStudioState(document.body, new Date(), companyId);
             }
           } catch (error) {
             if ((error as any)?.status !== 404) throw error;
@@ -3695,7 +3695,7 @@ const plugin = definePlugin({
               if (name.endsWith('.md'))
                 docs[`docs/${name}`] = fs.readFileSync(path.join(docsDir, name), 'utf-8');
             }
-            const studioState = buildStudioState(studioGates, docs);
+            const studioState = buildStudioState(studioGates, docs, companyId);
             const written = await writeIssueDocument(
               client,
               boardOperationsIssue.id,

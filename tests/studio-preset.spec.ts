@@ -169,6 +169,113 @@ describe('studio preset', () => {
   });
 });
 
+async function collectFiles(dir: string, base = ''): Promise<Array<[string, string]>> {
+  const out: Array<[string, string]> = [];
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const rel = base ? `${base}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) {
+      if (entry.name !== '.git') out.push(...(await collectFiles(join(dir, entry.name), rel)));
+    } else if (/\.(md|json)$/.test(entry.name)) {
+      out.push([rel, await readFile(join(dir, entry.name), 'utf-8')]);
+    }
+  }
+  return out;
+}
+
+// Mandatory language or translation directives: named languages, bilingual output, locale ids, Persian script.
+const LANGUAGE_DIRECTIVE = /persian|farsi|bilingual|\benglish\b|\bfa-IR\b|[؀-ۿ]/i;
+
+describe('studio language neutrality', () => {
+  it('generates no mandatory output language or translation requirement', async () => {
+    const { outputDir, result } = await assembleStudio();
+    try {
+      const files = await collectFiles(result.companyDir);
+      expect(files.length).toBeGreaterThan(20);
+      const offending = [
+        ...files.filter(([, text]) => LANGUAGE_DIRECTIVE.test(text)).map(([rel]) => rel),
+        ...result.companySkills
+          .filter((skill: { markdown: string; files?: Array<{ content: string }> }) =>
+            [skill.markdown, ...(skill.files ?? []).map((f) => f.content)].some((t) =>
+              LANGUAGE_DIRECTIVE.test(t),
+            ),
+          )
+          .map((skill: { slug: string }) => `skill:${skill.slug}`),
+      ];
+      expect(offending).toEqual([]);
+      // The executive decision brief itself is kept, without a language.
+      const orchestration = result.companySkills.find(
+        (skill: { slug: string }) => skill.slug === 'studio-orchestration',
+      ).markdown;
+      expect(orchestration).toContain('executive decision brief');
+    } finally {
+      await rm(outputDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('studio specialist delegation', () => {
+  const skill = (name: string) =>
+    readFile(join(templatesDir, 'modules/studio-workflows/skills', `${name}.md`), 'utf-8');
+
+  it('makes the CEO orchestrate, never substitute, and stop when an owner is unavailable', async () => {
+    const text = await skill('studio-orchestration');
+    // Normal delegation and review.
+    expect(text).toContain('Assign each phase issue to its listed owner');
+    expect(text).toContain("Never write another role's phase deliverable yourself");
+    expect(text).toContain('return it to its owner on the same phase issue');
+    // Unavailable specialist and failed hand-off: stop and escalate, no reassignment.
+    expect(text).toMatch(/not hired, is pending approval, paused or otherwise cannot be assigned/);
+    expect(text).toContain('ends blocked or without its deliverable, stop the workflow at that phase');
+    expect(text).toContain('Do not reassign the phase to yourself or to another role');
+    // Substitution only with explicit, recorded operator approval.
+    expect(text).toContain('only when the operator explicitly approves that substitution');
+    // Human Gate 1 boundary: packet only from owners' deliverables, then wait for the operator.
+    expect(text).toContain('Prepare the packet only from deliverables the phase owners produced');
+    expect(text).toMatch(/`human` mode: request a first-class Paperclip approval or interaction from the board operator, then end the run/);
+    const workflows = await readFile(
+      join(templatesDir, 'modules/studio-workflows/docs/studio-workflows.md'),
+      'utf-8',
+    );
+    expect(workflows).not.toMatch(/falls back along the capability owner chain/);
+    expect(workflows).toContain("only with the operator's explicit, recorded approval");
+  });
+
+  it('makes each specialist report a blocked phase instead of handing off partial work', async () => {
+    for (const name of ['studio-product-definition', 'studio-technical-design', 'studio-prototyping']) {
+      expect(await skill(name), name).toContain('do not hand off partial work as done');
+    }
+  });
+
+  it('lets a substitute skill holder act only after recorded operator approval', async () => {
+    const preset = await readJson('presets/studio/preset.meta.json');
+    const outputDir = await mkdtemp(join(tmpdir(), 'studio-no-specialists-'));
+    try {
+      const result = await assembleCompany({
+        companyName: 'Studio Without Specialists',
+        templatesDir,
+        outputDir,
+        moduleNames: preset.modules,
+        extraRoleNames: preset.roles.filter(
+          (role: string) => !['product-owner', 'cto', 'ui-designer'].includes(role),
+        ),
+        provisioningPolicy: resolveProvisioningPolicy(preset),
+        studioGates: resolveEffectiveGates(normalizeStudioGates(preset.studio.gates), null),
+      });
+      // The capability still resolves (every capability keeps an owner), but its
+      // instructions forbid starting the phase without the operator's recorded approval.
+      for (const slug of ['studio-product-definition', 'studio-technical-design', 'studio-prototyping']) {
+        const installed = result.companySkills.find((skill: { slug: string }) => skill.slug === slug);
+        expect(installed, slug).toBeTruthy();
+        expect(installed.markdown, slug).toContain(
+          'work on it only after the operator has explicitly approved the substitution',
+        );
+      }
+    } finally {
+      await rm(outputDir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('studio workflow ownership tables', () => {
   it('assigns exactly one present role per phase and gates production work behind Gate 2', async () => {
     const preset = await readJson('presets/studio/preset.meta.json');

@@ -14,6 +14,7 @@ const savedState = buildStudioState(
     { version: 'v2', approvedBy: 'Op', approvedAt: '2026-11-01', confirmed: true },
   ),
   { 'docs/authority-matrix.md': matrix, 'docs/studio-gates.md': '# Gates\n' },
+  'source-co',
 );
 
 async function preflight(company: Record<string, unknown>, stateDoc: unknown) {
@@ -43,7 +44,7 @@ async function preflight(company: Record<string, unknown>, stateDoc: unknown) {
 }
 
 describe('studio-preflight', () => {
-  it('restores the saved Studio state of an imported company with its approval evidence', async () => {
+  it('restores an imported company with human gates and the source approval as evidence only', async () => {
     const result = await preflight(
       { requireBoardApprovalForNewAgents: true },
       { companyId: 'imp-1', issueId: 'bo-9', body: encodeStudioState(savedState) },
@@ -51,9 +52,28 @@ describe('studio-preflight', () => {
     expect(result.error).toBeUndefined();
     expect(result.hireApprovalError).toBeNull();
     expect(result.pendingAgentsError).toBeNull();
-    expect(result.restore.gates).toEqual({ gate1: 'delegated', gate2: 'auto' });
-    expect(result.restore.authority).toMatchObject({ version: 'v2', approvedBy: 'Op', confirmed: true });
+    expect(result.restore.gates).toEqual({ gate1: 'human', gate2: 'human' });
+    expect(result.restore.authority).toBeNull();
+    expect(result.restore.historicalAuthority).toMatchObject({ version: 'v2', approvedBy: 'Op', companyId: 'source-co' });
     expect(result.restore.files['docs/authority-matrix.md']).toBe(matrix);
+    expect(result.restore.warnings.join('\n')).toMatch(/not this one/);
+  });
+
+  it("keeps a company's own recorded approval on a re-run", async () => {
+    const own = buildStudioState(
+      resolveEffectiveGates(
+        { gate1: 'delegated', gate2: 'auto' },
+        { version: 'v2', approvedBy: 'Op', approvedAt: '2026-11-01', confirmed: true },
+      ),
+      { 'docs/authority-matrix.md': matrix },
+      'imp-1',
+    );
+    const result = await preflight(
+      { requireBoardApprovalForNewAgents: true },
+      { companyId: 'imp-1', issueId: 'bo-9', body: encodeStudioState(own) },
+    );
+    expect(result.restore.gates).toEqual({ gate1: 'delegated', gate2: 'auto' });
+    expect(result.restore.authority).toMatchObject({ version: 'v2', confirmed: true });
   });
 
   it('reports a company without hire approval and ignores state from another company', async () => {

@@ -21,3 +21,7 @@ A prototype is not production code. Do not modify the product repository's produ
 ## Hand-off
 
 Comment on the parent issue naming the CEO for Gate 2, then mark your phase issue done. Rework requested at the gate returns to you on the same issue.
+
+If you cannot complete the phase (missing input, blocked dependency or an unresolved question), do not hand off partial work as done: set your phase issue to `blocked`, state what is missing on it, and comment on the parent issue so the CEO can escalate. Work only on phase issues assigned to you.
+
+If `studio-workflows.md` lists another role as this phase's owner and you hold this skill only because that role is not part of the company, do not start the phase on your own: work on it only after the operator has explicitly approved the substitution and it is recorded on the parent issue.

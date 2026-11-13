@@ -194,7 +194,7 @@ export function StepOnboarding() {
           title="Autonomous from idea"
           description="Describe it, we'll configure it"
           details={[
-            'Describe your company in plain English',
+            'Describe your company in plain language',
             'AI selects optimal team and modules',
             'Review and adjust before creating',
             'Fastest way to get started',

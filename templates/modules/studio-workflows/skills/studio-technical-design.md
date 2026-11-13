@@ -24,3 +24,7 @@ Write these in the project workspace (or as issue documents when no repository e
 ## Hand-off
 
 When the outputs are linked, comment on the parent issue naming the next owner from `studio-workflows.md` (normally the CEO for the gate), then mark your phase issue done.
+
+If you cannot complete the phase (missing input, blocked dependency or an unresolved question), do not hand off partial work as done: set your phase issue to `blocked`, state what is missing on it, and comment on the parent issue so the CEO can escalate. Work only on phase issues assigned to you.
+
+If `studio-workflows.md` lists another role as this phase's owner and you hold this skill only because that role is not part of the company, do not start the phase on your own: work on it only after the operator has explicitly approved the substitution and it is recorded on the parent issue.
