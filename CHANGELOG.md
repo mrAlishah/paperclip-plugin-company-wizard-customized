@@ -26,6 +26,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Provisioning with **Use current login** created no routines while hires awaited approval. Bearer errors hide the response body, so the paused/unassigned fallback never recognized Paperclip's `agent_not_assignable` refusal. The API client now raises a `PaperclipApiError` carrying the HTTP status and only a validated `code`, which the fallback checks; other 409s are not retried. A routine that still cannot be created, or synced on an existing company, is reported as a provisioning warning instead of only in the log.
 - Custom GitHub template downloads were always rejected on macOS because the temp directory is a symlink (`/var` → `/private/var`). This was the cause of the four long-standing `template-validation` test failures.
 - Re-provisioning on current Paperclip hosts skipped every Wizard-created (`managed`) skill. Skills carrying the Wizard marker are now reconciled; same-slug skills without it are left untouched as user-managed.
 - Multi-file skills: each pinned support file is compared on the host, only missing, stale or wrongly-permissioned files are written, and every write is read back. A skill that cannot be verified is not assigned to agents, and a new company fails visibly. Executable bits are pinned in `source.json`, a pinned LICENSE is required, and a tampered module-required skill fails assembly.

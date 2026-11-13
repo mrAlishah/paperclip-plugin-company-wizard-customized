@@ -9,6 +9,35 @@ function assertBearerToken(token) {
   }
 }
 
+const ERROR_CODE = /^[a-z][a-z0-9_]{0,63}$/;
+
+/** An unsuccessful Paperclip API response. */
+export class PaperclipApiError extends Error {
+  /**
+   * @param {string} message
+   * @param {number} status HTTP status
+   * @param {string|null} code Paperclip's machine-readable error code, when the host sent a valid one
+   */
+  constructor(message, status, code = null) {
+    super(message);
+    this.name = 'PaperclipApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+/** Only the validated `code` (top level, or legacy `details.code`) leaves an error body. */
+function parseErrorCode(text) {
+  let body;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const code = body?.code ?? body?.details?.code;
+  return typeof code === 'string' && ERROR_CODE.test(code) ? code : null;
+}
+
 /**
  * Minimal Paperclip API client using native fetch.
  * Supports both local_trusted (no auth) and authenticated instances.
@@ -59,15 +88,21 @@ export class PaperclipClient {
       );
     }
     if (!res.ok) {
-      if (this.token !== undefined) {
-        const error = new Error(`Paperclip bearer request failed (${res.status}).`);
-        error.status = res.status;
-        throw error;
-      }
       const body = await res.text().catch(() => '');
-      const error = new Error(`${opts.method || 'GET'} ${path} → ${res.status}: ${body}`);
-      error.status = res.status;
-      throw error;
+      const code = parseErrorCode(body);
+      if (this.token !== undefined) {
+        // The body may echo request data; only the validated code is exposed.
+        throw new PaperclipApiError(
+          `Paperclip bearer request failed (${res.status}${code ? ` ${code}` : ''}).`,
+          res.status,
+          code,
+        );
+      }
+      throw new PaperclipApiError(
+        `${opts.method || 'GET'} ${path} → ${res.status}: ${body}`,
+        res.status,
+        code,
+      );
     }
     if (this.token !== undefined) {
       try {

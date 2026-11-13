@@ -1520,11 +1520,11 @@ async function createRoutineAwaitingApproval(
   try {
     return { routine: await client.createRoutine(companyId, payload), unassigned: false };
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    // Bearer errors carry no body text, so only the structured code is checked.
     if (
       payload.status !== 'paused' ||
       (err as any)?.status !== 409 ||
-      !/agent_not_assignable/.test(message)
+      (err as any)?.code !== 'agent_not_assignable'
     )
       throw err;
     return {
@@ -1553,17 +1553,23 @@ export async function syncExistingCompanyRoutines({
   /** Opt-in idle provisioning: status for newly created routines; existing ones keep theirs. */
   newRoutineStatus?: string | null;
   log: (m: string) => void;
-}) {
-  if (!Array.isArray(routines) || routines.length === 0) return;
+}): Promise<string[]> {
+  /** Failures the operator must see; the caller reports them as provisioning warnings. */
+  const failures: string[] = [];
+  const fail = (message: string) => {
+    failures.push(message);
+    log(`⚠ ${message}`);
+  };
+  if (!Array.isArray(routines) || routines.length === 0) return failures;
 
   let existingRoutines: any[] = [];
   try {
     existingRoutines = await client.listRoutines(companyId);
   } catch (err) {
-    log(
-      `⚠ Could not list existing routines for template sync: ${err instanceof Error ? err.message : String(err)}`,
+    fail(
+      `Could not list existing routines for template sync: ${err instanceof Error ? err.message : String(err)}`,
     );
-    return;
+    return failures;
   }
 
   const byTitle = new Map<string, any>();
@@ -1630,11 +1636,12 @@ export async function syncExistingCompanyRoutines({
         );
       }
     } catch (err) {
-      log(
-        `⚠ Could not sync routine "${title}": ${err instanceof Error ? err.message : String(err)}`,
+      fail(
+        `Could not sync routine "${title}": ${err instanceof Error ? err.message : String(err)}`,
       );
     }
   }
+  return failures;
 }
 
 function buildDecisionLogBody({
@@ -3498,13 +3505,13 @@ const plugin = definePlugin({
                   );
                 }
               } catch (err) {
-                log(
-                  `⚠ Could not create routine "${title}": ${err instanceof Error ? err.message : String(err)}`,
-                );
+                const warning = `Could not create routine "${title}": ${err instanceof Error ? err.message : String(err)}. Create it paused before starting bootstrap; the bootstrap issue lists it as already created.`;
+                warnings.push(warning);
+                log(`⚠ ${warning}`);
               }
             }
           } else {
-            await syncExistingCompanyRoutines({
+            const routineFailures = await syncExistingCompanyRoutines({
               client,
               companyId,
               routines,
@@ -3514,6 +3521,7 @@ const plugin = definePlugin({
               newRoutineStatus: provisioningPolicy.routineStatus,
               log,
             });
+            warnings.push(...routineFailures);
           }
 
           // Step 7: Create bootstrap issue.

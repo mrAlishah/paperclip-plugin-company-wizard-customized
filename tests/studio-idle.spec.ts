@@ -11,7 +11,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-type Call = { method: string; url: string; body: any };
+type Call = { method: string; url: string; body: any; authorization: string | null };
+const BOARD_KEY = 'test-board-key-secret';
+// Browser board keys are only sent over HTTPS or loopback HTTP.
+const BEARER_ORIGIN = 'http://127.0.0.1:3100';
 
 /** Stateful mock host: enough of the Paperclip API for a full new-company provision. */
 async function provisionStudio(
@@ -20,6 +23,10 @@ async function provisionStudio(
   host: {
     company?: Record<string, unknown>;
     route?: (path: string, method: string, body: any, query: URLSearchParams) => unknown;
+    /** "bearer" provisions with a browser board key ("Use current login") instead of no auth. */
+    auth?: 'cookie' | 'bearer';
+    /** Body Paperclip returns with its 409 for a routine assigned to a pending agent. */
+    routineConflict?: unknown;
   } = {},
 ) {
   const tmp = await mkdtemp(join(tmpdir(), 'studio-idle-'));
@@ -32,7 +39,12 @@ async function provisionStudio(
     const path = url.pathname;
     const method = init?.method || 'GET';
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-    calls.push({ method, url: path + url.search, body });
+    calls.push({
+      method,
+      url: path + url.search,
+      body,
+      authorization: new Headers(init?.headers).get('authorization'),
+    });
     const json = (value: unknown, status = 200) =>
       new Response(JSON.stringify(value), {
         status,
@@ -41,6 +53,7 @@ async function provisionStudio(
     const id = () => `id-${++seq}`;
     const routed = host.route?.(path, method, body, url.searchParams);
     if (routed !== undefined) return json(routed);
+    if (path === '/api/cli-auth/me') return json({ user: { id: 'board-a', name: 'Board' } });
     if (method === 'GET' && /\/(projects|agents|routines|issues)$/.test(path)) return json([]);
     if (path === '/api/companies' && method === 'GET') return json([]);
     if (path === '/api/instance/settings/experimental')
@@ -79,7 +92,13 @@ async function provisionStudio(
       );
     // Paperclip: "Cannot assign routines to pending approval agents".
     if (path === '/api/companies/co-1/routines' && method === 'POST' && hireStatus === 'pending_approval' && body.assigneeAgentId)
-      return json({ error: 'Cannot assign routines to pending approval agents', code: 'agent_not_assignable' }, 409);
+      return json(
+        host.routineConflict ?? {
+          error: `Cannot assign routines to pending approval agents ${BOARD_KEY}`,
+          code: 'agent_not_assignable',
+        },
+        409,
+      );
     if (path === '/api/companies/co-1/issues' && method === 'POST')
       return json({ id: id(), companyId: 'co-1', ...body }, 201);
     if (method === 'POST' || method === 'PUT' || method === 'PATCH') return json({ id: id() }, 201);
@@ -93,7 +112,7 @@ async function provisionStudio(
       config: {
         companiesDir: tmp,
         templatesPath: resolve('templates'),
-        paperclipUrl: 'http://paperclip.test',
+        paperclipUrl: host.auth === 'bearer' ? BEARER_ORIGIN : 'http://paperclip.test',
       },
     });
     await plugin.definition.setup(harness.ctx);
@@ -101,20 +120,26 @@ async function provisionStudio(
     const preset = JSON.parse(
       await readFile(resolve('templates/presets/studio/preset.meta.json'), 'utf-8'),
     );
-    const result = (await harness.performAction('start-provision', {
-      companyName: 'Studio',
-      presetName: 'studio',
-      selectedModules: preset.modules,
-      selectedRoles: preset.roles,
-      studioGates: { gate1: 'human', gate2: 'human' },
-      ...extra,
-    })) as { error?: string; warnings?: string[]; bootstrapIssueId?: string };
+    const bearer = host.auth === 'bearer';
+    const result = (await harness.performAction(
+      'start-provision',
+      {
+        companyName: 'Studio',
+        presetName: 'studio',
+        selectedModules: preset.modules,
+        selectedRoles: preset.roles,
+        studioGates: { gate1: 'human', gate2: 'human' },
+        ...(bearer ? { credentials: { origin: BEARER_ORIGIN, token: BOARD_KEY } } : {}),
+        ...extra,
+      },
+      bearer ? { actor: { type: 'user', userId: 'board-a' } } : undefined,
+    )) as { error?: string; warnings?: string[]; bootstrapIssueId?: string };
     const [companyDir] = await readdir(tmp);
     const doc = (name: string) => readFile(join(tmp, companyDir, 'docs', name), 'utf-8');
     const docs = companyDir
       ? { gates: await doc('studio-gates.md'), matrix: await doc('authority-matrix.md') }
       : null;
-    return { calls, result, skillFiles, docs };
+    return { calls, result, skillFiles, docs, logs: harness.logs };
   } finally {
     await rm(tmp, { recursive: true, force: true });
   }
@@ -180,6 +205,68 @@ describe.each(['pending_approval', 'idle'] as const)(
     });
   },
 );
+
+describe('Studio provisioning with a browser board key ("Use current login")', () => {
+  const routinePosts = (calls: Call[]) =>
+    calls.filter((c) => c.method === 'POST' && c.url === '/api/companies/co-1/routines');
+  const expectNoKeyLeak = (result: unknown, logs: unknown) => {
+    expect(JSON.stringify(result)).not.toContain(BOARD_KEY);
+    expect(JSON.stringify(logs)).not.toContain(BOARD_KEY);
+  };
+
+  it('creates exactly five routines paused and unassigned, and starts nothing', async () => {
+    const { calls, result, logs } = await provisionStudio('pending_approval', {}, { auth: 'bearer' });
+    expect(result.error).toBeUndefined();
+    expect(calls.filter((c) => c.method !== 'GET' || c.url.startsWith('/api/companies')).every(
+      (c) => c.authorization === `Bearer ${BOARD_KEY}`,
+    )).toBe(true);
+
+    const posts = routinePosts(calls);
+    const assigned = posts.filter((p) => p.body.assigneeAgentId !== undefined);
+    const unassigned = posts.filter((p) => p.body.assigneeAgentId === undefined);
+    // One refused assigned attempt, then the supported paused/unassigned fallback, per routine.
+    expect(assigned).toHaveLength(5);
+    expect(unassigned.map((p) => p.body.title).sort()).toEqual(
+      [
+        'Auto-assign unassigned issues',
+        'Backlog grooming',
+        'Dependency audit',
+        'Release readiness check',
+        'Stall detection',
+      ],
+    );
+    for (const p of posts) expect(p.body.status, p.body.title).toBe('paused');
+    // Schedules are attached to the paused routines; nothing is run or woken.
+    expect(calls.filter((c) => c.method === 'POST' && /\/routines\/[^/]+\/triggers$/.test(c.url))).toHaveLength(5);
+    expect(calls.filter((c) => /heartbeat|wakeup|\/run$|\/runs$|\/approve$|\/watchdog$/.test(c.url))).toEqual([]);
+
+    const warnings = result.warnings ?? [];
+    expect(warnings.filter((w) => /created paused without an assignee/.test(w))).toHaveLength(5);
+    expect(warnings.filter((w) => /Could not create routine/.test(w))).toEqual([]);
+    expectNoKeyLeak(result, logs);
+  });
+
+  it.each([
+    ['an unrelated 409 code', { error: `Routine conflict ${BOARD_KEY}`, code: 'routine_conflict' }],
+    ['a 409 without a code', { error: `Cannot assign routines ${BOARD_KEY}` }],
+    ['a malformed 409 code', { error: 'x', code: `agent_not_assignable ${BOARD_KEY}` }],
+  ])('does not retry %s and reports every missing routine', async (_name, routineConflict) => {
+    const { calls, result, logs } = await provisionStudio(
+      'pending_approval',
+      {},
+      { auth: 'bearer', routineConflict },
+    );
+    expect(result.error).toBeUndefined();
+    const posts = routinePosts(calls);
+    expect(posts).toHaveLength(5);
+    for (const p of posts) expect(p.body.assigneeAgentId, p.body.title).toBeTruthy();
+    expect(calls.filter((c) => /\/triggers$/.test(c.url))).toEqual([]);
+    const missing = (result.warnings ?? []).filter((w) => /Could not create routine/.test(w));
+    expect(missing).toHaveLength(5);
+    for (const w of missing) expect(w).toMatch(/Paperclip bearer request failed \(409( routine_conflict)?\)/);
+    expectNoKeyLeak(result, logs);
+  });
+});
 
 describe('operator edits made against an older preview', () => {
   it('keep their text but provision the current gate and authority blocks', async () => {

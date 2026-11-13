@@ -15,7 +15,7 @@ import {
   resolveApprovalSchema,
   wakeAgentSchema,
 } from '@paperclipai/shared';
-import { PaperclipClient } from './client.js';
+import { PaperclipApiError, PaperclipClient } from './client.js';
 
 const originalFetch = globalThis.fetch;
 
@@ -157,6 +157,87 @@ describe('PaperclipClient bearer authentication', () => {
       assert.equal(client.boardUserId, null);
     });
   }
+
+  describe('structured error codes', () => {
+    const token = 'test-sensitive-board-key';
+    const secret = `private-response ${token} test-password`;
+    const failWith = async (body, status = 409, credentials = { token }) => {
+      globalThis.fetch = async () => new Response(body, { status });
+      const client = new PaperclipClient('http://paperclip.test', credentials);
+      try {
+        await client.createRoutine('company-1', { title: 'Stall detection', status: 'paused' });
+      } catch (error) {
+        return error;
+      }
+      assert.fail('request should fail');
+    };
+    const assertRedacted = (error) => {
+      for (const text of [error.message, String(error.stack), JSON.stringify(error)]) {
+        assert.ok(!text.includes(token), text);
+        assert.ok(!text.includes('private-response'), text);
+        assert.ok(!text.includes('test-password'), text);
+      }
+    };
+
+    it('exposes only the validated code of a bearer 409', async () => {
+      const error = await failWith(
+        JSON.stringify({
+          error: `Cannot assign routines to pending approval agents ${secret}`,
+          code: 'agent_not_assignable',
+          details: { echo: secret },
+        }),
+      );
+      assert.ok(error instanceof PaperclipApiError);
+      assert.equal(error.status, 409);
+      assert.equal(error.code, 'agent_not_assignable');
+      assert.equal(error.message, 'Paperclip bearer request failed (409 agent_not_assignable).');
+      assertRedacted(error);
+    });
+
+    it('keeps an unrelated code distinct from agent_not_assignable', async () => {
+      const error = await failWith(JSON.stringify({ error: secret, code: 'routine_conflict' }));
+      assert.equal(error.code, 'routine_conflict');
+      assertRedacted(error);
+    });
+
+    it('reads the legacy details.code', async () => {
+      const error = await failWith(
+        JSON.stringify({ error: secret, details: { code: 'agent_not_assignable' } }),
+      );
+      assert.equal(error.code, 'agent_not_assignable');
+    });
+
+    for (const [name, body] of [
+      ['an empty body', ''],
+      ['a non-JSON body', secret],
+      ['JSON without a code', JSON.stringify({ error: secret })],
+      ['a JSON array', JSON.stringify([{ code: 'agent_not_assignable' }])],
+      ['a numeric code', JSON.stringify({ code: 409 })],
+      ['a code carrying text', JSON.stringify({ code: `agent_not_assignable ${secret}` })],
+      ['an upper-case code', JSON.stringify({ code: 'AGENT_NOT_ASSIGNABLE' })],
+      ['an over-long code', JSON.stringify({ code: `a${'b'.repeat(80)}` })],
+    ]) {
+      it(`reports no code for ${name}`, async () => {
+        const error = await failWith(body, 409);
+        assert.ok(error instanceof PaperclipApiError);
+        assert.equal(error.status, 409);
+        assert.equal(error.code, null);
+        assert.equal(error.message, 'Paperclip bearer request failed (409).');
+        assertRedacted(error);
+      });
+    }
+
+    it('keeps the full body and adds the code for cookie-authenticated requests', async () => {
+      const body = JSON.stringify({
+        error: 'Cannot assign routines',
+        code: 'agent_not_assignable',
+      });
+      const error = await failWith(body, 409, {});
+      assert.ok(error instanceof PaperclipApiError);
+      assert.equal(error.code, 'agent_not_assignable');
+      assert.equal(error.message, `POST /api/companies/company-1/routines → 409: ${body}`);
+    });
+  });
 
   it('rejects missing board users without falling back to passwords or local-board', async () => {
     for (const body of [
