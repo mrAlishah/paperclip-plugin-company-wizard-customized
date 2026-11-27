@@ -122,14 +122,14 @@ describe('studio-create-request action', () => {
       const result: any = await harness.performAction('studio-create-request', request);
       expect(result.error).toBeUndefined();
       expect(result.released).toBe(true);
-      expect(host.issues.size).toBe(6);
+      expect(host.issues.size).toBe(5);
       const discoveryPatch = host.patches.at(-1);
       expect(host.issues.get(discoveryPatch.id).title).toBe('Discovery & definition');
 
       const patchesAfterFirst = host.patches.length;
       const again: any = await harness.performAction('studio-create-request', request);
       expect(again.error).toBeUndefined();
-      expect(host.issues.size).toBe(6);
+      expect(host.issues.size).toBe(5);
       expect(host.patches.length).toBe(patchesAfterFirst);
     } finally {
       await rm(dir, { recursive: true, force: true });

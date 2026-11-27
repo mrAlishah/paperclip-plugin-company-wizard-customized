@@ -145,17 +145,7 @@ export function buildStudioRequestPlan(input, team) {
       expectedApproval: approval,
       description: describe(
         'gate2',
-        'Write the build-authorization brief: scope, plan, risks and the reviewer. Then mark this issue done to request the operator decision.',
-      ),
-    });
-    add({
-      key: 'delivery',
-      title: 'Delivery',
-      assigneeAgentId: ceo,
-      blockedByKeys: ['gate2'],
-      description: describe(
-        'delivery',
-        'Decompose delivery after Gate 2 is approved. Every code change needs a non-author Code Reviewer stage.',
+        'Write the build-authorization brief: scope, plan, risks and the reviewer. Then mark this issue done to request the operator decision. The Delivery issue does not exist until the operator approves this gate and releases delivery.',
       ),
     });
   }
@@ -172,6 +162,7 @@ export function buildStudioRequestPlan(input, team) {
     `- gate1Mode: ${gate1Mode}`,
     `- gate2Mode: ${gate2Mode}`,
     `- projectId: ${projectId ?? 'none'}`,
+    `- approverUserId: ${t.boardUserId}`,
     ``,
     `## Brief`,
     ``,

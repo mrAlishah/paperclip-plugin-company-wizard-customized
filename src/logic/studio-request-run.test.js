@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { runStudioRequest } from './studio-request-run.js';
+import { runStudioRequest, releaseStudioDelivery } from './studio-request-run.js';
 
 const input = {
   title: 'Habit tracker',
@@ -23,7 +23,7 @@ function fakeClient({ agents, dropPolicies = false, failDocument = false, loseRe
       return agents;
     },
     async listIssues(_company, { q }) {
-      return [...issues.values()].filter((i) => i.description.includes(q));
+      return [...issues.values()].filter((i) => i.description.includes(q) || i.identifier === q);
     },
     async createIssue(companyId, body) {
       calls.create += 1;
@@ -86,7 +86,7 @@ describe('runStudioRequest', () => {
     const result = await runStudioRequest(client, 'co', input, { templateVersion: '0.2.0' });
     assert.equal(result.error, undefined);
     assert.equal(result.released, true);
-    assert.equal(client.issues.size, 6);
+    assert.equal(client.issues.size, 5);
     assert.equal(client.calls.update.at(-1).title, 'Discovery & definition');
     assert.ok(client.calls.update.every((u) => u.assigneeAgentId));
     assert.ok([...client.issues.values()].every((i) => i.companyId === 'co'));
@@ -121,7 +121,7 @@ describe('runStudioRequest', () => {
     assert.equal(client.calls.update.length, 0);
     const second = await runStudioRequest(client, 'co', input);
     assert.equal(second.error, undefined);
-    assert.equal(client.issues.size, 6);
+    assert.equal(client.issues.size, 5);
     const discovery = client.calls.update.filter((u) => u.title === 'Discovery & definition');
     assert.equal(discovery.length, 1);
   });
@@ -132,7 +132,7 @@ describe('runStudioRequest', () => {
     const updates = client.calls.update.length;
     const again = await runStudioRequest(client, 'co', input);
     assert.equal(again.error, undefined);
-    assert.equal(client.issues.size, 6);
+    assert.equal(client.issues.size, 5);
     assert.equal(client.calls.update.length, updates);
     assert.equal(again.createdIssueIds.length, 0);
   });
@@ -153,5 +153,89 @@ describe('runStudioRequest', () => {
     const result = await runStudioRequest(client, 'co', { ...input, gate1Mode: 'auto' });
     assert.match(result.error, /restricted/);
     assert.equal(client.calls.create, 0);
+  });
+});
+
+describe('releaseStudioDelivery', () => {
+  async function approvedRequest(mutate = () => {}) {
+    const client = fakeClient({ agents: team() });
+    await runStudioRequest(client, 'co', { ...input, requestKey: 'req-release-0001' });
+    const all = [...client.issues.values()];
+    const root = all.find((i) => i.title.startsWith('Request:'));
+    const gate2 = all.find((i) => i.title.startsWith('Gate 2'));
+    const stage = gate2.executionPolicy.stages[0];
+    Object.assign(gate2, {
+      status: 'done',
+      executionState: {
+        status: 'completed',
+        lastDecisionOutcome: 'approved',
+        completedStageIds: [stage.id ?? 'stage-1'],
+      },
+    });
+    stage.id = stage.id ?? 'stage-1';
+    mutate({ gate2, stage, client });
+    return { client, root };
+  }
+
+  it('creates Delivery only after the operator approval is recorded, then assigns the CEO', async () => {
+    const { client, root } = await approvedRequest();
+    assert.ok(![...client.issues.values()].some((i) => i.title === 'Delivery'));
+    const result = await releaseStudioDelivery(client, 'co', {
+      requestIdentifier: root.identifier,
+    });
+    assert.equal(result.error, undefined);
+    const delivery = [...client.issues.values()].find((i) => i.title === 'Delivery');
+    assert.equal(delivery.parentId, root.id);
+    assert.equal(client.calls.update.at(-1).assigneeAgentId, 'ceo-1');
+  });
+
+  it('is idempotent once released', async () => {
+    const { client, root } = await approvedRequest();
+    await releaseStudioDelivery(client, 'co', { requestIdentifier: root.identifier });
+    const again = await releaseStudioDelivery(client, 'co', { requestIdentifier: root.identifier });
+    assert.equal(again.alreadyReleased, true);
+    assert.equal([...client.issues.values()].filter((i) => i.title === 'Delivery').length, 1);
+  });
+
+  it('refuses while Gate 2 has no recorded approval', async () => {
+    const { client, root } = await approvedRequest(({ gate2 }) => {
+      gate2.status = 'in_review';
+      gate2.executionState = { status: 'pending' };
+    });
+    const result = await releaseStudioDelivery(client, 'co', {
+      requestIdentifier: root.identifier,
+    });
+    assert.match(result.error, /no recorded approval by the operator/);
+    assert.ok(![...client.issues.values()].some((i) => i.title === 'Delivery'));
+  });
+
+  it('refuses when an agent stripped the approval policy and closed the gate', async () => {
+    const { client, root } = await approvedRequest(({ gate2 }) => {
+      gate2.executionPolicy = null;
+      gate2.executionState = null;
+    });
+    const result = await releaseStudioDelivery(client, 'co', {
+      requestIdentifier: root.identifier,
+    });
+    assert.match(result.error, /no recorded approval by the operator/);
+  });
+
+  it('refuses when the approval stage names someone other than the recorded operator', async () => {
+    const { client, root } = await approvedRequest(({ stage }) => {
+      stage.participants = [{ type: 'agent', agentId: 'ceo-1' }];
+    });
+    const result = await releaseStudioDelivery(client, 'co', {
+      requestIdentifier: root.identifier,
+    });
+    assert.match(result.error, /no recorded approval by the operator/);
+  });
+
+  it('refuses unknown identifiers and non-build requests', async () => {
+    const { client } = await approvedRequest();
+    assert.match(
+      (await releaseStudioDelivery(client, 'co', { requestIdentifier: 'NOPE-1' })).error,
+      /not a Studio request/,
+    );
+    assert.match((await releaseStudioDelivery(client, 'co', {})).error, /identifier/);
   });
 });

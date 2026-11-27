@@ -16,3 +16,14 @@ export function runStudioRequest(
   input: StudioRequestInput,
   options?: { templateVersion?: string },
 ): Promise<StudioRequestResult>;
+
+export function releaseStudioDelivery(
+  client: any,
+  companyId: string,
+  options: { requestIdentifier?: string },
+): Promise<{
+  error?: string;
+  deliveryIssueId?: string;
+  released?: boolean;
+  alreadyReleased?: boolean;
+}>;

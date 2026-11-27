@@ -22,6 +22,7 @@ describe('studio request UI wiring', () => {
     const actions = read('src/ui/use-wizard-action.ts');
     expect(actions).toContain("'studio-create-request'");
     expect(actions).toContain("'list-studio-context'");
+    expect(actions).toContain("'studio-release-delivery'");
   });
 
   it('only offers human gates, guards double submit and reuses the key for the same selections', () => {

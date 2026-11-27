@@ -1,4 +1,8 @@
-import { buildStudioRequestPlan, studioIssueMarker } from './studio-request.js';
+import {
+  buildStudioRequestPlan,
+  studioIssueMarker,
+  STUDIO_REQUEST_DOCUMENT_KEY,
+} from './studio-request.js';
 
 // Statuses Paperclip can assign work to (it rejects pending, paused and terminated agents).
 const ELIGIBLE = new Set(['active', 'idle', 'running', 'error']);
@@ -141,6 +145,94 @@ export async function runStudioRequest(client, companyId, input, { templateVersi
       error: `${err instanceof Error ? err.message : String(err)}. Nothing further was started; submit the same request again to resume.`,
       requestIssueId: ids.request,
       createdIssueIds: created,
+    };
+  }
+}
+
+const docField = (body, name) =>
+  body?.match(new RegExp(`^- ${name}: (.+)$`, 'm'))?.[1]?.trim() ?? null;
+
+/**
+ * Create the Delivery issue only after the operator's recorded Gate 2 approval.
+ * Paperclip lets agents edit blockers and policies, so a pre-created Delivery
+ * issue could be opened without the operator. Here the runtime-written decision
+ * state is verified first, and Delivery does not exist before that.
+ */
+export async function releaseStudioDelivery(client, companyId, { requestIdentifier } = {}) {
+  try {
+    if (typeof requestIdentifier !== 'string' || !requestIdentifier.trim())
+      return { error: 'A request identifier (for example STU-4) is required.' };
+    const wanted = requestIdentifier.trim();
+    const found = await client.listIssues(companyId, { q: wanted });
+    const root = (Array.isArray(found) ? found : []).find(
+      (i) => i?.identifier === wanted && i.companyId === companyId,
+    );
+    const requestKey = root?.description?.match(/studio-request:(req-[a-z0-9-]+):request/)?.[1];
+    if (!root || !requestKey)
+      return { error: `${wanted} is not a Studio request in this company.` };
+
+    const doc = await client.getIssueDocument(root.id, STUDIO_REQUEST_DOCUMENT_KEY);
+    const approver = docField(doc?.body, 'approverUserId');
+    const scope = docField(doc?.body, 'deliveryScope');
+    if (scope !== 'build') return { error: 'Only a build-scope request has a Delivery phase.' };
+    if (!approver)
+      return { error: 'The request records no operator approver; it cannot be released.' };
+
+    const listed = await client.listIssues(companyId, { q: requestKey });
+    const find = (key) =>
+      (Array.isArray(listed) ? listed : []).find((i) =>
+        i?.description?.includes(studioIssueMarker(requestKey, key)),
+      );
+    const gate2 = find('gate2');
+    if (!gate2) return { error: 'Gate 2 of this request could not be found.' };
+    const existing = find('delivery');
+    if (existing) return { deliveryIssueId: existing.id, alreadyReleased: true };
+
+    const g = await client.getIssue(gate2.id);
+    const stage = (g?.executionPolicy?.stages ?? []).find((s) => s?.type === 'approval');
+    const onlyOperator =
+      stage?.participants?.length === 1 &&
+      stage.participants[0].type === 'user' &&
+      stage.participants[0].userId === approver;
+    const state = g?.executionState;
+    const approved =
+      g?.status === 'done' &&
+      state?.status === 'completed' &&
+      state?.lastDecisionOutcome === 'approved' &&
+      Array.isArray(state?.completedStageIds) &&
+      state.completedStageIds.includes(stage?.id);
+    if (!onlyOperator || !approved)
+      return {
+        error:
+          'Gate 2 has no recorded approval by the operator. Approve it in Paperclip first. If its approval stage was changed, restore it and approve again.',
+      };
+
+    const agents = await client.listAgents(companyId);
+    const live = (Array.isArray(agents) ? agents : []).filter((a) => a?.status !== 'terminated');
+    const ceo = live.find((a) => a.role === 'ceo');
+    if (!ceo || !ELIGIBLE.has(ceo.status))
+      return { error: `The CEO is not ready (status: ${ceo?.status ?? 'missing'}).` };
+    if (!live.some((a) => a.metadata?.templateRole === 'code-reviewer' && ELIGIBLE.has(a.status)))
+      return { error: 'Delivery needs an eligible non-author Code Reviewer.' };
+
+    const created = await client.createIssue(companyId, {
+      title: 'Delivery',
+      description: `${studioIssueMarker(requestKey, 'delivery')}\n\nGate 2 was approved by the operator. Decompose delivery. Every code change needs a non-author Code Reviewer stage.`,
+      status: 'todo',
+      parentId: root.id,
+      projectId: g.projectId || undefined,
+    });
+    const verified = await client.getIssue(created.id);
+    if (verified?.parentId !== root.id)
+      return {
+        error: 'Delivery was created but could not be verified; nothing was started.',
+        deliveryIssueId: created.id,
+      };
+    await client.updateIssue(created.id, { assigneeAgentId: ceo.id });
+    return { deliveryIssueId: created.id, released: true };
+  } catch (err) {
+    return {
+      error: `${err instanceof Error ? err.message : String(err)}. Nothing further was started.`,
     };
   }
 }

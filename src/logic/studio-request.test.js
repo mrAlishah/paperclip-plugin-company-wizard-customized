@@ -18,20 +18,12 @@ const keys = (plan) => plan.issues.map((i) => i.key);
 const by = (plan, k) => plan.issues.find((i) => i.key === k);
 
 describe('buildStudioRequestPlan', () => {
-  it('new_idea build creates the full gated tree in dependency order', () => {
+  it('new_idea build creates the gated tree up to Gate 2; Delivery is released later', () => {
     const plan = buildStudioRequestPlan(base, team);
-    assert.deepEqual(keys(plan), [
-      'request',
-      'discovery',
-      'gate1',
-      'prototype',
-      'gate2',
-      'delivery',
-    ]);
+    assert.deepEqual(keys(plan), ['request', 'discovery', 'gate1', 'prototype', 'gate2']);
     assert.deepEqual(by(plan, 'gate1').blockedByKeys, ['discovery']);
     assert.deepEqual(by(plan, 'prototype').blockedByKeys, ['gate1']);
     assert.deepEqual(by(plan, 'gate2').blockedByKeys, ['prototype']);
-    assert.deepEqual(by(plan, 'delivery').blockedByKeys, ['gate2']);
     for (const g of ['gate1', 'gate2']) {
       const stage = by(plan, g).executionPolicy.stages[0];
       assert.equal(stage.type, 'approval');
@@ -62,7 +54,7 @@ describe('buildStudioRequestPlan', () => {
       { ...base, workflow: 'existing_repo', projectId: 'p-1' },
       team,
     );
-    assert.deepEqual(keys(plan), ['request', 'discovery', 'gate2', 'delivery']);
+    assert.deepEqual(keys(plan), ['request', 'discovery', 'gate2']);
     assert.deepEqual(by(plan, 'gate2').blockedByKeys, ['discovery']);
     assert.ok(plan.issues.every((i) => i.projectId === 'p-1'));
   });

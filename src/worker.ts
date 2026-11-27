@@ -31,7 +31,7 @@ import {
 // @ts-ignore
 import { resolveProvisioningDefaults } from './logic/provisioning-defaults.js';
 // @ts-ignore
-import { runStudioRequest } from './logic/studio-request-run.js';
+import { releaseStudioDelivery, runStudioRequest } from './logic/studio-request-run.js';
 import {
   routineConcurrencyPolicy,
   routineProjectPayload,
@@ -2287,6 +2287,25 @@ const plugin = definePlugin({
         );
         return await runStudioRequest(client, companyId, params as any, {
           templateVersion: studioPreset?.version,
+        });
+      } catch (err) {
+        return { error: err instanceof Error ? err.message : String(err) };
+      }
+    });
+
+    // Create the Delivery issue after the operator's recorded Gate 2 approval.
+    registerAction('studio-release-delivery', async (params) => {
+      try {
+        const target = params.targetCompanyId ?? params.companyId;
+        const companyId = typeof target === 'string' ? target : '';
+        if (!companyId) return { error: 'companyId is required' };
+        const cfg = ((await ctx.config.get()) ?? {}) as Record<string, string>;
+        const client = await connectSharedClient(cfg);
+        const manifest = await readWizardManifest(ctx.state, companyId, client);
+        if (manifest?.preset !== 'studio') return { error: 'Not a Studio company.' };
+        return await releaseStudioDelivery(client, companyId, {
+          requestIdentifier:
+            typeof params.requestIdentifier === 'string' ? params.requestIdentifier : '',
         });
       } catch (err) {
         return { error: err instanceof Error ? err.message : String(err) };

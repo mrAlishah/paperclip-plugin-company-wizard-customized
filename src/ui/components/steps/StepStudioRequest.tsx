@@ -32,6 +32,7 @@ export function StepStudioRequest() {
   const listCompanies = usePluginAction('list-companies');
   const listContext = usePluginAction('list-studio-context');
   const createRequest = usePluginAction('studio-create-request');
+  const releaseDelivery = usePluginAction('studio-release-delivery');
 
   const [companies, setCompanies] = useState<Company[] | null>(null);
   const [companyId, setCompanyId] = useState('');
@@ -46,6 +47,9 @@ export function StepStudioRequest() {
   const [error, setError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [requestIdentifier, setRequestIdentifier] = useState('');
+  const [releaseMessage, setReleaseMessage] = useState<string | null>(null);
+  const [releasing, setReleasing] = useState(false);
   const submittingRef = useRef(false);
   // A retry of the same selections reuses the key so the host resumes the same tree.
   const attempt = useRef<{ key: string; snapshot: string } | null>(null);
@@ -136,19 +140,74 @@ export function StepStudioRequest() {
     }
   };
 
+  const release = async () => {
+    if (releasing || !companyId || !requestIdentifier.trim()) return;
+    setReleasing(true);
+    setReleaseMessage(null);
+    try {
+      const r = (await releaseDelivery({
+        targetCompanyId: companyId,
+        requestIdentifier: requestIdentifier.trim(),
+      })) as { error?: string; alreadyReleased?: boolean };
+      setReleaseMessage(
+        r?.error
+          ? r.error
+          : r?.alreadyReleased
+            ? 'Delivery was already released.'
+            : 'Delivery released to the CEO.',
+      );
+    } catch (e) {
+      setReleaseMessage(e instanceof Error ? e.message : 'Delivery could not be released');
+    } finally {
+      setReleasing(false);
+    }
+  };
+
+  const releasePanel = (
+    <div className="space-y-2 rounded-lg border p-4">
+      <p className="text-sm font-medium">Release delivery after Gate 2</p>
+      <p className="text-xs text-muted-foreground">
+        Approve Gate 2 in Paperclip, then enter the request identifier (for example STU-4). Delivery
+        is created only once your approval is recorded.
+      </p>
+      <div className="flex gap-2">
+        <Input
+          className="min-h-11"
+          placeholder="Request identifier"
+          value={requestIdentifier}
+          onChange={(e) => setRequestIdentifier(e.target.value)}
+        />
+        <Button
+          variant="outline"
+          disabled={releasing || !companyId || !requestIdentifier.trim()}
+          onClick={() => void release()}
+        >
+          {releasing ? 'Releasing…' : 'Release delivery'}
+        </Button>
+      </div>
+      {releaseMessage && (
+        <p className="text-xs text-muted-foreground wrap-break-word" role="status">
+          {releaseMessage}
+        </p>
+      )}
+    </div>
+  );
+
   if (receipt) {
     return (
       <div className="space-y-4" role="status">
         <h2 className="text-xl font-semibold tracking-tight">Request submitted</h2>
         <p className="text-sm text-muted-foreground">
           {receipt.identifier ? `${receipt.identifier} — ` : ''}Discovery has been released. The
-          gates wait for your decision in Paperclip.
+          gates wait for your decision in Paperclip. Delivery does not exist until you approve Gate
+          2.
         </p>
         {receipt.warnings?.map((w) => (
           <p key={w} className="text-xs text-amber-600 wrap-break-word">
             {w}
           </p>
         ))}
+        {releasePanel}
         <Button variant="outline" onClick={() => dispatch({ type: 'GO_TO', step: 'onboarding' })}>
           Done
         </Button>
@@ -287,6 +346,8 @@ export function StepStudioRequest() {
           {error}
         </p>
       )}
+
+      {releasePanel}
 
       <div className="flex items-center justify-between">
         <Button
