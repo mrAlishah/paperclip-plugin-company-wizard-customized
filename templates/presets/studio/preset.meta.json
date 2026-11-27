@@ -1,0 +1,41 @@
+{
+  "name": "studio",
+  "version": "0.2.0",
+  "description": "AI-native product engineering studio. Idle until the operator submits a request; then research, product definition, design, architecture and governed delivery proceed through two operator gates.",
+  "constraints": [
+    "Idle by default: routines are created paused, no agent is assigned work and no timer runs until an explicit start or a Studio request.",
+    "New agents are hired without permission or sandbox bypass flags. Existing agents keep their native settings.",
+    "Gates are human-decided in this release. Delegated and automatic gate modes are restricted until an operator approves an authority matrix."
+  ],
+  "provisioning": {
+    "idleByDefault": true
+  },
+  "modules": [
+    "studio-workflow",
+    "vision-workshop",
+    "market-analysis",
+    "competitive-intel",
+    "user-testing",
+    "tech-stack",
+    "architecture-plan",
+    "codebase-onboarding",
+    "github-repo",
+    "pr-review",
+    "security-audit",
+    "documentation",
+    "release-management"
+  ],
+  "roles": [
+    "product-owner",
+    "market-researcher",
+    "ux-researcher",
+    "ui-designer",
+    "cto",
+    "engineer",
+    "qa",
+    "security-engineer",
+    "code-reviewer",
+    "devops",
+    "technical-writer"
+  ]
+}

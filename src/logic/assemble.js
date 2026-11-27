@@ -91,6 +91,7 @@ function normalizeExecutionBaseRef(ref, fallbackRef) {
  * @param {string[]} opts.extraRoleNames
  * @param {Array} opts.inlineGoals - Inline goals from preset/modules (from collectGoals)
  * @param {Array} [opts.presetIssues] - Initial issues from the selected preset
+ * @param {boolean} [opts.skipModuleIssues] - Do not queue module-level issues (idle presets create work only on request)
  * @param {Array} [opts.presetRoutines] - Initial routines from the selected preset
  * @param {Array} [opts.presetLabels] - Explicit labels from the selected preset
  * @param {boolean} [opts.enableIsolatedWorktrees] - Admin setting: when true, external-repo projects keep their isolated git_worktree executionWorkspacePolicy; when false (default), agents share the project workspace. Fresh local repos never use isolated worktrees regardless.
@@ -116,6 +117,7 @@ export async function assembleCompany({
   presetIssues = [],
   presetRoutines = [],
   presetLabels = [],
+  skipModuleIssues = false,
   enableIsolatedWorktrees = false,
   enableEnrichedPersonas = true,
   gitUserName,
@@ -469,7 +471,7 @@ export async function assembleCompany({
     }
 
     // Collect issues (backward compat: read tasks[] if issues[] not present)
-    const moduleIssues = moduleJson?.issues || moduleJson?.tasks || [];
+    const moduleIssues = skipModuleIssues ? [] : moduleJson?.issues || moduleJson?.tasks || [];
     for (const issue of moduleIssues) {
       const titleKey = normalizeIssueTitle(issue.title);
       if (titleKey && seenIssueTitles.has(titleKey)) {

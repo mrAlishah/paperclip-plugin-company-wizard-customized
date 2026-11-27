@@ -1,0 +1,11 @@
+{
+  "name": "studio-workflow",
+  "description": "Adaptive product-engineering process for the Studio: workflows A/B/C, Lean/Standard/Comprehensive depth, two operator gates, and an authority matrix. Work starts only from a Studio request.",
+  "capabilities": [
+    {
+      "skill": "studio-request-triage",
+      "owners": ["ceo"]
+    }
+  ],
+  "issues": []
+}

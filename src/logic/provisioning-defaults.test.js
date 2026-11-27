@@ -14,6 +14,7 @@ describe('resolveProvisioningDefaults', () => {
       routineStatus: 'paused',
       ceoHeartbeatEnabled: false,
       permissionBypass: false,
+      skipModuleIssues: true,
     });
   });
 
@@ -24,6 +25,7 @@ describe('resolveProvisioningDefaults', () => {
         routineStatus: 'active',
         ceoHeartbeatEnabled: true,
         permissionBypass: true,
+        skipModuleIssues: false,
       });
     }
   });

@@ -3,6 +3,7 @@ export interface ProvisioningDefaults {
   routineStatus: 'active' | 'paused';
   ceoHeartbeatEnabled: boolean;
   permissionBypass: boolean;
+  skipModuleIssues: boolean;
 }
 
 export function resolveProvisioningDefaults(

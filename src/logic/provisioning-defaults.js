@@ -10,5 +10,6 @@ export function resolveProvisioningDefaults(presetMeta) {
     routineStatus: idle ? 'paused' : 'active',
     ceoHeartbeatEnabled: !idle,
     permissionBypass: !idle,
+    skipModuleIssues: idle,
   };
 }
