@@ -163,6 +163,10 @@ export function buildCompanySkillSet(records) {
         categories: group.rec.categories,
         markdown,
         contentHash: hashSkillContent(markdown),
+        ...(Array.isArray(group.rec.files) && group.rec.files.length
+          ? { files: group.rec.files }
+          : {}),
+        ...(group.rec.external ? { external: true } : {}),
       });
       for (const roleName of group.roles) addRoleSlug(roleName, slug);
     });

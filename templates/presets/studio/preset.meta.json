@@ -1,6 +1,6 @@
 {
   "name": "studio",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "AI-native product engineering studio. Idle until the operator submits a request; then research, product definition, design, architecture and governed delivery proceed through two operator gates.",
   "constraints": [
     "Idle by default: routines are created paused, no agent is assigned work and no timer runs until an explicit start or a Studio request.",
@@ -23,7 +23,8 @@
     "pr-review",
     "security-audit",
     "documentation",
-    "release-management"
+    "release-management",
+    "superpowers-engineering"
   ],
   "roles": [
     "product-owner",

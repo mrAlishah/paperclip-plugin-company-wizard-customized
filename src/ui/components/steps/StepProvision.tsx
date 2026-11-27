@@ -78,7 +78,11 @@ export function StepProvision() {
               ? String((err as { message: unknown }).message)
               : 'Provisioning failed';
         dispatch({ type: 'SET_PROVISIONING', value: false });
-        dispatch({ type: 'SET_ERROR', error: message });
+        // No result came back, so Paperclip may still have completed the work.
+        dispatch({
+          type: 'SET_ERROR',
+          error: `${message} — the request did not return a result, so it may still have completed. Check the Companies list in Paperclip before retrying; a retry that would create a company with an existing name is refused.`,
+        });
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

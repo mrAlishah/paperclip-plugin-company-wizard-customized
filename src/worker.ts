@@ -32,6 +32,8 @@ import {
 import { resolveProvisioningDefaults } from './logic/provisioning-defaults.js';
 // @ts-ignore
 import { releaseStudioDelivery, runStudioRequest } from './logic/studio-request-run.js';
+// @ts-ignore
+import { EXTERNAL_SKILL_MARKER } from './logic/external-skills.js';
 import {
   routineConcurrencyPolicy,
   routineProjectPayload,
@@ -965,6 +967,11 @@ async function setExternalInstructionsBundle({
  * populate agent `desiredSkills`. Must run BEFORE any agent that references
  * these skills is hired.
  */
+// Present in every Company Wizard-generated skill; its absence marks operator-owned content.
+const WIZARD_SKILL_MARKER = '## Runtime scope and document locations';
+
+type SupportFile = { path: string; content: string; executable?: boolean };
+
 export async function provisionCompanySkills(
   client: any,
   companyId: string,
@@ -974,6 +981,8 @@ export async function provisionCompanySkills(
     description?: string;
     markdown: string;
     categories?: string[];
+    files?: SupportFile[];
+    external?: boolean;
   }>,
   log: (msg: string) => void,
   options: { continueOnError?: boolean; onWarning?: (message: string) => void } = {},
@@ -985,6 +994,40 @@ export async function provisionCompanySkills(
   const warn = (message: string) => {
     log(`⚠ ${message}`);
     options.onWarning?.(message);
+  };
+  // Multi-file skills: pinned support files sit next to SKILL.md. Only the pinned
+  // paths are compared and written; files an operator added are never touched,
+  // and every write is read back.
+  const readSkillFile = async (skillId: string, filePath: string) => {
+    try {
+      return await client.getCompanySkillFile(companyId, skillId, filePath);
+    } catch (err) {
+      if ((err as { status?: number })?.status === 404) return null;
+      throw err;
+    }
+  };
+  const fileMatches = (current: any, file: SupportFile) =>
+    !!current &&
+    current.encoding !== 'base64' &&
+    current.content === file.content &&
+    (typeof current.executable !== 'boolean' || current.executable === Boolean(file.executable));
+  const syncSupportFiles = async (skillId: string, files: SupportFile[]) => {
+    let written = 0;
+    for (const file of files) {
+      if (fileMatches(await readSkillFile(skillId, file.path), file)) continue;
+      await client.updateCompanySkillFile(companyId, skillId, {
+        path: file.path,
+        content: file.content,
+        executable: Boolean(file.executable),
+      });
+      written += 1;
+      if (!fileMatches(await readSkillFile(skillId, file.path), file)) {
+        throw new Error(
+          `support file "${file.path}" did not match its pinned content after writing`,
+        );
+      }
+    }
+    return written;
   };
   const refreshInventory = async () => {
     const existing = await client.listCompanySkills(companyId);
@@ -1039,7 +1082,14 @@ export async function provisionCompanySkills(
           slugToKey.set(skill.slug, key);
           if (created?.key === `company/${companyId}/${skill.slug}`)
             bySlug.set(skill.slug, created);
-          log(`✓ Created company skill "${skill.slug}"`);
+          if (skill.files?.length) {
+            if (typeof created?.id !== 'string' || !created.id)
+              throw new Error('Created skill has no id for its support files');
+            await syncSupportFiles(created.id, skill.files);
+          }
+          log(
+            `✓ Created company skill "${skill.slug}"${skill.files?.length ? ` with ${skill.files.length} support file(s)` : ''}`,
+          );
           continue;
         } catch (err) {
           if ((err as { status?: number })?.status !== 409) throw err;
@@ -1054,20 +1104,41 @@ export async function provisionCompanySkills(
       slugToKey.set(skill.slug, found.key);
       // Current Paperclip list summaries omit metadata and markdown. Recognize
       // their public sourceType/editable fields, while retaining older full rows.
+      // Host-managed skills (current Paperclip) are adopted only when their SKILL.md
+      // carries the Wizard marker; any other same-slug skill is operator-managed.
+      const hostManaged = found.sourceType === 'managed' && found.editable === true;
       const editableManaged =
         found.editable !== false &&
         !found.forkedFromSkillId &&
         !found.metadata?.forkedFromSkillId &&
-        (found.metadata?.sourceKind === 'managed_local' ||
+        (hostManaged ||
+          found.metadata?.sourceKind === 'managed_local' ||
           (found.sourceType === 'local_path' && found.editable === true));
       if (!editableManaged) {
         warn(
-          `Kept existing company skill "${skill.slug}" unchanged: it is read-only, forked, or its managed source could not be verified.`,
+          `Kept existing company skill "${skill.slug}" unchanged: it is read-only, forked, or its managed source could not be verified.${skill.files?.length ? ' Its support files were not verified.' : ''}`,
+        );
+        continue;
+      }
+      const detail =
+        hostManaged || skill.files?.length || skill.external
+          ? await client.getCompanySkill(companyId, found.id)
+          : null;
+      const currentMarkdown = detail ? detail.markdown : found.markdown;
+      const marker = skill.external ? EXTERNAL_SKILL_MARKER : WIZARD_SKILL_MARKER;
+      if ((hostManaged || skill.external) && !String(currentMarkdown ?? '').includes(marker)) {
+        warn(
+          `Kept existing company skill "${skill.slug}" unchanged: it has no Company Wizard marker, so it is treated as operator-managed.`,
         );
         continue;
       }
       let updated = false;
-      if ((found.markdown ?? '') !== markdown) {
+      if (skill.files?.length) {
+        // Support files first: SKILL.md embeds the bundle hash, so an interrupted
+        // sync leaves SKILL.md stale and the next run retries the whole bundle.
+        if ((await syncSupportFiles(found.id, skill.files)) > 0) updated = true;
+      }
+      if ((currentMarkdown ?? '') !== markdown) {
         await client.updateCompanySkillFile(companyId, found.id, {
           path: 'SKILL.md',
           content: markdown,
@@ -2728,6 +2799,29 @@ const plugin = definePlugin({
             );
           }
         } else {
+          // An earlier attempt may have completed even though its response was lost or
+          // timed out (plugin actions are cut off after 30 s). Reconcile with the actual
+          // state before creating anything, rather than assuming the attempt failed.
+          let sameName: any[];
+          try {
+            const all = await client.listCompanies();
+            const wanted = companyName.trim().toLowerCase();
+            sameName = (Array.isArray(all) ? all : []).filter(
+              (c: any) =>
+                String(c?.name ?? '')
+                  .trim()
+                  .toLowerCase() === wanted,
+            );
+          } catch (err) {
+            throw new Error(
+              `Could not check whether a company named "${companyName}" already exists (${err instanceof Error ? err.message : String(err)}). No company was created because a duplicate cannot be ruled out. Check Paperclip's company list, then retry.`,
+            );
+          }
+          if (sameName.length > 0) {
+            throw new Error(
+              `A company named "${companyName}" already exists (id ${sameName.map((c: any) => c.id).join(', ')}). If an earlier attempt timed out or lost its response it may have completed: open that company in Paperclip and finish or re-sync it with "Update existing company". No duplicate was created. To create a separate company, use a different name.`,
+            );
+          }
           log('Creating company...');
           company = await client.createCompany({
             name: companyName,
