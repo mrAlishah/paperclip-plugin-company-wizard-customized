@@ -1,6 +1,6 @@
-# Skill: Market Analysis (Primary)
+# Skill: Market Analysis (Fallback)
 
-You own market research with a focus on user needs and behavior. This is your core strength — go deep on user understanding.
+The Market Researcher primarily owns market research. You are the fallback — step in only if the Market Researcher is absent or hasn't delivered. Focus on user needs and behavior, your core strength.
 
 ## Market Analysis Process
 

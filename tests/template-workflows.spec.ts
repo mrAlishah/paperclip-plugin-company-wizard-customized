@@ -128,6 +128,6 @@ describe('assembled workflow contracts', () => {
       expect(text).toContain('interactions');
       expect(text).toContain('approvals');
     }
-    expect(checked).toBe(13);
+    expect(checked).toBe(14);
   });
 });

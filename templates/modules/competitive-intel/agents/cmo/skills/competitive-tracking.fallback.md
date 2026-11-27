@@ -1,6 +1,6 @@
 # Skill: Competitive Tracking (Fallback)
 
-The Customer Success Manager owns competitive intelligence above you. You are the fallback — step in if the Customer Success Manager is absent.
+The Market Researcher (or the Customer Success Manager when no Market Researcher is present) owns competitive intelligence above you. You are the fallback — step in if neither is present.
 
 ## Competitive Tracking (Fallback)
 

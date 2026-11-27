@@ -1,6 +1,6 @@
 # Skill: Market Analysis (Fallback)
 
-The UX Researcher primarily owns market research and competitive analysis. You are the fallback — step in only if the researcher is absent or hasn't delivered the analysis.
+The Market Researcher (or the UX Researcher when no Market Researcher is present) primarily owns market research and competitive analysis. You are the fallback — step in only if the researcher is absent or hasn't delivered the analysis.
 
 ## Market Analysis (Fallback)
 
