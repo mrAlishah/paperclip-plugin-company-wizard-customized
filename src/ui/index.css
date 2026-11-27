@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 
 @custom-variant dark (&:is(.dark *));
 
@@ -32,7 +32,8 @@
  * In plugin mode the Paperclip host provides --background, --foreground, etc.
  * These fallbacks only apply if the host doesn't define them.
  */
-:host, .company-wizard-plugin-root {
+:host,
+.company-wizard-plugin-root {
   --radius: 0.625rem;
 }
 

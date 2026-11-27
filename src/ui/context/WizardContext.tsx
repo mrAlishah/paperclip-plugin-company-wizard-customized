@@ -3,7 +3,7 @@ import type { PresetData, ModuleData, RoleData } from '../types';
 
 // --- Types ---
 
-export type WizardPath = 'manual' | 'ai' | 'update';
+export type WizardPath = 'manual' | 'ai' | 'update' | 'studio';
 
 export type Step =
   | 'onboarding'
@@ -17,6 +17,7 @@ export type Step =
   | 'existing-company'
   | 'preview'
   | 'ai-wizard'
+  | 'studio-request'
   | 'provision'
   | 'done';
 
@@ -181,6 +182,8 @@ const MANUAL_STEPS: Step[] = [
 
 const AI_STEPS: Step[] = ['onboarding', 'ai-wizard', 'provision', 'done'];
 
+const STUDIO_STEPS: Step[] = ['onboarding', 'studio-request'];
+
 const UPDATE_STEPS: Step[] = [
   'onboarding',
   'existing-company',
@@ -196,6 +199,7 @@ const UPDATE_STEPS: Step[] = [
 function stepsForPath(path: WizardPath | null): Step[] {
   if (path === 'ai') return AI_STEPS;
   if (path === 'update') return UPDATE_STEPS;
+  if (path === 'studio') return STUDIO_STEPS;
   return MANUAL_STEPS;
 }
 
@@ -280,6 +284,7 @@ function reducer(state: WizardState, action: Action): WizardState {
       let step: Step;
       if (action.path === 'ai') step = 'ai-wizard';
       else if (action.path === 'update') step = 'existing-company';
+      else if (action.path === 'studio') step = 'studio-request';
       else step = 'name';
       return { ...state, path: action.path, step };
     }

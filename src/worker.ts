@@ -2242,6 +2242,29 @@ const plugin = definePlugin({
     });
 
     // Starting work remains a separate operator decision after hiring approvals.
+    // Studio request form context: confirms the target is a Studio company and lists
+    // its projects so existing-repository work can be bound to one.
+    registerAction('list-studio-context', async (params) => {
+      try {
+        const target = params.targetCompanyId ?? params.companyId;
+        const companyId = typeof target === 'string' ? target : '';
+        if (!companyId) return { error: 'companyId is required' };
+        const cfg = ((await ctx.config.get()) ?? {}) as Record<string, string>;
+        const client = await connectSharedClient(cfg);
+        const manifest = await readWizardManifest(ctx.state, companyId, client);
+        if (manifest?.preset !== 'studio') return { isStudio: false, projects: [] };
+        const projects = await client.listProjects(companyId);
+        return {
+          isStudio: true,
+          projects: (Array.isArray(projects) ? projects : [])
+            .filter((p: any) => p?.id && p.companyId === companyId && !p.archivedAt)
+            .map((p: any) => ({ id: p.id, name: String(p.name ?? p.id) })),
+        };
+      } catch (err) {
+        return { error: err instanceof Error ? err.message : String(err) };
+      }
+    });
+
     // Submit a Studio request: builds a gated native issue tree. Resubmitting the
     // same requestKey resumes instead of duplicating. Returns { error }, never throws.
     registerAction('studio-create-request', async (params) => {
