@@ -30,6 +30,8 @@ import {
 } from './logic/ceo-defaults.js';
 // @ts-ignore
 import { resolveProvisioningDefaults } from './logic/provisioning-defaults.js';
+// @ts-ignore
+import { runStudioRequest } from './logic/studio-request-run.js';
 import {
   routineConcurrencyPolicy,
   routineProjectPayload,
@@ -1783,6 +1785,7 @@ const plugin = definePlugin({
           presetIssues: presetBootstrapData.issues,
           presetRoutines: presetBootstrapData.routines,
           presetLabels: presetBootstrapData.labels,
+          skipModuleIssues: resolveProvisioningDefaults(selectedPreset).skipModuleIssues,
           enableIsolatedWorktrees: await resolveEnableIsolatedWorkspacesFromInstance(cfg),
           enableEnrichedPersonas: true,
           outputDir: tmpDir,
@@ -1896,6 +1899,7 @@ const plugin = definePlugin({
           presetIssues: presetBootstrapData.issues,
           presetRoutines: presetBootstrapData.routines,
           presetLabels: presetBootstrapData.labels,
+          skipModuleIssues: resolveProvisioningDefaults(selectedPreset).skipModuleIssues,
           enableIsolatedWorktrees,
           enableEnrichedPersonas: true,
           outputDir: tmpDir,
@@ -2238,6 +2242,34 @@ const plugin = definePlugin({
     });
 
     // Starting work remains a separate operator decision after hiring approvals.
+    // Submit a Studio request: builds a gated native issue tree. Resubmitting the
+    // same requestKey resumes instead of duplicating. Returns { error }, never throws.
+    registerAction('studio-create-request', async (params) => {
+      try {
+        const target = params.targetCompanyId ?? params.companyId;
+        const companyId = typeof target === 'string' ? target : '';
+        if (!companyId) return { error: 'companyId is required' };
+        const cfg = ((await ctx.config.get()) ?? {}) as Record<string, string>;
+        const client = await connectSharedClient(cfg);
+        const manifest = await readWizardManifest(ctx.state, companyId, client);
+        if (manifest?.preset !== 'studio') {
+          return {
+            error:
+              'This company was not provisioned from the Studio preset. Submit requests only to a Studio company.',
+          };
+        }
+        const templatesDir = await ensureTemplatesDir(cfg);
+        const studioPreset = (await loadPresets(templatesDir)).find(
+          (p: any) => p.name === 'studio',
+        );
+        return await runStudioRequest(client, companyId, params as any, {
+          templateVersion: studioPreset?.version,
+        });
+      } catch (err) {
+        return { error: err instanceof Error ? err.message : String(err) };
+      }
+    });
+
     registerAction('start-bootstrap', async (params) => {
       try {
         const target = params.targetCompanyId ?? params.companyId;
@@ -2586,6 +2618,7 @@ const plugin = definePlugin({
           presetIssues: presetBootstrapData.issues,
           presetRoutines: presetBootstrapData.routines,
           presetLabels: presetBootstrapData.labels,
+          skipModuleIssues: resolveProvisioningDefaults(selectedPreset).skipModuleIssues,
           enableIsolatedWorktrees,
           enableEnrichedPersonas,
           gitUserName: gitIdentity.name || undefined,

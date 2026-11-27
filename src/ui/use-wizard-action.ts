@@ -12,6 +12,7 @@ const BOARD_ACTIONS = new Set([
   'list-pending-hires',
   'approve-pending-hires',
   'start-bootstrap',
+  'studio-create-request',
   'start-provision',
 ]);
 
