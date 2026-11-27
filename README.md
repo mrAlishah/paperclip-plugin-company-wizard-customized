@@ -275,6 +275,10 @@ The `studio` preset provisions a research-led product-engineering organization t
 - **Existing agents are never overwritten.** Re-provisioning does not patch adapter, model, effort or runtime settings of reused agents (the legacy `updateExistingAgents` option is ignored with a warning).
 - **Portability.** Use Paperclip's native company export with the Studio skills selected. Company documents are not part of a native export, so the process rules live in the CEO's skill.
 
+### Engineering-discipline skills (Superpowers)
+
+The `studio` preset installs four pinned skills from [obra/superpowers](https://github.com/obra/superpowers) (MIT) for delivery roles: `test-driven-development` (engineer), `systematic-debugging` (engineer, QA, DevOps), `verification-before-completion` (engineer, QA, DevOps, code reviewer, security engineer) and `receiving-code-review` (engineer, DevOps). They are skills only: Paperclip stays the sole authority for assignment, review stages, workspaces, approvals, merge and deployment. Versions are updated deliberately with `scripts/vendor-superpowers.mjs`; see [docs/SUPERPOWERS.md](docs/SUPERPOWERS.md).
+
 ## Modules
 
 Modules are composable capabilities you layer on top of the base team. Each module adds skills, tasks, and optionally heartbeat sections to the relevant roles. Modules are additive — you can combine them freely and they degrade gracefully when a role they extend isn't present.

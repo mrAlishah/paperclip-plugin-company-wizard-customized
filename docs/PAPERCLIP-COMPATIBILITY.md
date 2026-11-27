@@ -1,5 +1,25 @@
 # Paperclip compatibility — Company Wizard
 
+## Studio 0.9.1 additions
+
+Exercised on stock Paperclip `2026.1106.0` in the isolated provider-free instance.
+
+- Updating an existing company failed with `409 Document update requires baseRevisionId` on the `decision-log` document, before any agent was reached, so new skills were never assigned. Document writes now go through `writeIssueDocument`, which keeps agent-maintained documents and updates others against their current revision.
+- Without board approval Paperclip verifies each new hire immediately (a model call on a connected host). Idle presets now refuse a company whose `requireBoardApprovalForNewAgents` is not `true` (a new company is kept, unpopulated, with guidance). The Wizard never changes that setting.
+- Company skills created by the Wizard are `local_path`, editable, with support files in `fileInventory`. Agent skill entries expose `versionId` (null follows the current version) and `currentVersionId`; an unpinned agent sees updated content in place and reverts on rollback.
+- Skill assignment is add-only (`POST /api/agents/:id/skills/sync` with `mode: add`). It adds missing keys and never rewrites or removes existing ones.
+- Agents on the `process` adapter expose no skill entries.
+- Restarting the server re-arms native verification for agents in `preparing`/`verifying`.
+- Plugin action RPCs time out at 30 seconds; a 12-agent create or update runs longer and still completes server-side.
+
+## Studio 0.9.1 findings
+
+- **Documents on re-run.** Updating an existing document needs its `baseRevisionId`; a write without it returns 409. Existing-company updates failed on `decision-log` before reaching agents. Wizard documents now go through `writeIssueDocument` (agent-maintained documents are kept).
+- **Hire approval.** Without `requireBoardApprovalForNewAgents`, Paperclip starts verifying each new hire immediately. An idle Studio therefore refuses such a company (an existing one before any write; a new one is kept unpopulated with guidance).
+- **Skills.** Created skills are host `local_path` skills that are editable; `GET .../skills/:id` returns their markdown, and `GET .../skills/:id/files?path=` and `PATCH .../files` handle support files. Agent skill entries expose `versionId` (null follows current content), `currentVersionId` and the on-disk `sourcePath`.
+- **Verification.** New agents progress `preparing` → `verifying` by themselves; a server restart can start native verification runner processes. Adapters like `process` do not implement skill sync.
+- **Timeouts.** Plugin actions are cut off at 30 s; provisioning or updating 12 agents can exceed that. Reconcile before retrying. A new company with an existing name is refused.
+
 ## Studio preset compatibility (0.9.0)
 
 Exercised on stock Paperclip `2026.1106.0` (npm package, commit `d69631b`) in an isolated provider-free instance; results are recorded with the release verification evidence. Not yet exercised on the dedicated Personal Studio build (`2026.1106.0+2601.git.278660149c`).
