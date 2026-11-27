@@ -28,6 +28,8 @@ import {
   buildWorkerAgentRuntimeConfig,
   normalizeCeoAdapterType,
 } from './logic/ceo-defaults.js';
+// @ts-ignore
+import { resolveProvisioningDefaults } from './logic/provisioning-defaults.js';
 import {
   routineConcurrencyPolicy,
   routineProjectPayload,
@@ -1336,6 +1338,7 @@ export async function syncExistingCompanyRoutines({
   teamAgentIds,
   mainProjectId,
   log,
+  idle = false,
 }: {
   client: any;
   companyId: string;
@@ -1344,8 +1347,10 @@ export async function syncExistingCompanyRoutines({
   teamAgentIds: Record<string, string>;
   mainProjectId?: string;
   log: (m: string) => void;
-}) {
-  if (!Array.isArray(routines) || routines.length === 0) return;
+  idle?: boolean;
+}): Promise<Array<{ id: string; title: string; agentId: string }>> {
+  const handoff: Array<{ id: string; title: string; agentId: string }> = [];
+  if (!Array.isArray(routines) || routines.length === 0) return handoff;
 
   let existingRoutines: any[] = [];
   try {
@@ -1354,7 +1359,7 @@ export async function syncExistingCompanyRoutines({
     log(
       `⚠ Could not list existing routines for template sync: ${err instanceof Error ? err.message : String(err)}`,
     );
-    return;
+    return handoff;
   }
 
   const byTitle = new Map<string, any>();
@@ -1388,7 +1393,10 @@ export async function syncExistingCompanyRoutines({
     };
 
     try {
-      if (existing?.id) {
+      if (existing?.id && idle) {
+        // Idle runs never change an operator's existing schedule, owner or status.
+        log(`✓ Preserved existing routine "${title}"`);
+      } else if (existing?.id) {
         await client.updateRoutine(existing.id, payload);
         await syncRoutineTrigger({
           client,
@@ -1398,7 +1406,12 @@ export async function syncExistingCompanyRoutines({
         });
         log(`✓ Synced existing routine "${title}"`);
       } else {
-        const created = await client.createRoutine(companyId, payload);
+        const { assigneeAgentId: stagedOwner, ...unassigned } = payload;
+        const created = await client.createRoutine(
+          companyId,
+          idle ? { ...unassigned, status: 'paused' } : payload,
+        );
+        if (idle && created?.id) handoff.push({ id: created.id, title, agentId: stagedOwner });
         if (routine.schedule && created?.id) {
           await client.createRoutineTrigger(created.id, {
             kind: 'schedule',
@@ -1416,6 +1429,7 @@ export async function syncExistingCompanyRoutines({
       );
     }
   }
+  return handoff;
 }
 
 function buildDecisionLogBody({
@@ -2248,6 +2262,8 @@ const plugin = definePlugin({
           };
         }
         const needsAssignment = !issue.assigneeAgentId && !issue.assigneeUserId;
+        let handoffIssueIds: string[] = [];
+        let handoffRoutines: Array<{ id: string; agentId: string; title?: string }> = [];
         if (needsAssignment) {
           // Only claim a deferred task created for this exact company/CEO by
           // the wizard. Never take another agent's or operator's assignment.
@@ -2259,6 +2275,17 @@ const plugin = definePlugin({
             binding.issueId !== issueId
           )
             return { error: 'The deferred bootstrap does not match this company and CEO.' };
+          // Idle provisioning staged these owner assignments until this explicit start.
+          if (Array.isArray(binding.handoff?.issueIds)) {
+            handoffIssueIds = binding.handoff.issueIds.filter(
+              (id: unknown) => typeof id === 'string',
+            );
+          }
+          if (Array.isArray(binding.handoff?.routines)) {
+            handoffRoutines = binding.handoff.routines.filter(
+              (r: any) => typeof r?.id === 'string' && typeof r?.agentId === 'string',
+            );
+          }
         } else if (issue.assigneeAgentId !== agentId || issue.assigneeUserId) {
           return { error: 'The bootstrap issue must be assigned to its CEO.' };
         }
@@ -2287,6 +2314,26 @@ const plugin = definePlugin({
 
         if (needsAssignment) await client.updateIssue(issueId, { assigneeAgentId: agentId });
         const warnings: string[] = [];
+        for (const id of handoffIssueIds) {
+          try {
+            await client.updateIssue(id, { assigneeAgentId: agentId });
+          } catch (err) {
+            warnings.push(
+              `Could not assign governance issue ${id} to the CEO: ${err instanceof Error ? err.message : String(err)}`,
+            );
+          }
+        }
+        // Routines stay paused; only their owners are assigned. A routine whose
+        // owner is still pending approval is reported so the operator can retry.
+        for (const routine of handoffRoutines) {
+          try {
+            await client.updateRoutine(routine.id, { assigneeAgentId: routine.agentId });
+          } catch (err) {
+            warnings.push(
+              `Routine "${routine.title ?? routine.id}" owner not assigned yet: ${err instanceof Error ? err.message : String(err)}`,
+            );
+          }
+        }
         try {
           // A governed CEO could not accept its watchdog during provisioning.
           // Preserve an operator's existing watchdog rather than overwriting it.
@@ -2482,6 +2529,7 @@ const plugin = definePlugin({
             .map((role: any) => [role.name, role]),
         );
         const selectedPreset = presets.find((p: any) => p.name === params.presetName) || null;
+        const provisioning = resolveProvisioningDefaults(selectedPreset);
         const effectiveModules = resolveEffectiveModules(
           selectedPreset,
           allModules,
@@ -2631,6 +2679,9 @@ const plugin = definePlugin({
         let existingManifest: WizardManifest | null = null;
         let existingByTemplateRole = new Map<string, any>();
         let routines: any[] = [];
+        // Idle presets defer assignments; start-bootstrap hands these off explicitly.
+        const handoffIssueIds: string[] = [];
+        const handoffRoutines: Array<{ id: string; title: string; agentId: string }> = [];
         try {
           allRoleNames = [...(assembleResult.allRoles ?? [])].filter(Boolean).sort();
 
@@ -2769,7 +2820,13 @@ const plugin = definePlugin({
           // Step 6: Resolve or create CEO agent
           const userCeoAdapter = (params.ceoAdapter as any) || {};
           const adapterType = normalizeCeoAdapterType(userCeoAdapter);
-          const updateExistingAgentSettings = userCeoAdapter.updateExistingAgents === true;
+          // Legacy bulk-overwrite request: existing agents keep their native adapter,
+          // model, effort and runtime settings. Only the operator changes those.
+          if (userCeoAdapter.updateExistingAgents === true) {
+            warnings.push(
+              'Ignored legacy updateExistingAgents: existing agent adapter, model and runtime settings are preserved.',
+            );
+          }
 
           const ceoTemplate = roleTemplateByName.get('ceo') || {};
           const ceoTitle =
@@ -2784,12 +2841,15 @@ const plugin = definePlugin({
             templateRole: 'ceo',
             ...(ceoDescription ? { description: ceoDescription } : {}),
           };
-          const ceoRuntimeConfig = buildCeoAgentRuntimeConfig();
+          const ceoRuntimeConfig = buildCeoAgentRuntimeConfig({
+            heartbeatEnabled: provisioning.ceoHeartbeatEnabled,
+          });
 
           const adapterConfig: Record<string, unknown> = buildCeoAdapterConfig({
             userCeoAdapter,
             companyDir,
             roleAdapterOverrides: assembleResult.roleAdapterOverrides?.get('ceo') ?? {},
+            permissionBypass: provisioning.permissionBypass,
           });
           // Include external instructions in the governed hire snapshot. Pending
           // agents are configuration-frozen and cannot be patched after hiring.
@@ -2835,13 +2895,6 @@ const plugin = definePlugin({
                   adapterConfig.engine = existingCeo.adapterConfig.engine;
                 }
                 const ceoPatch: Record<string, unknown> = {
-                  ...(updateExistingAgentSettings
-                    ? {
-                        adapterType,
-                        adapterConfig: existingSettingsConfig(adapterConfig),
-                        runtimeConfig: ceoRuntimeConfig,
-                      }
-                    : {}),
                   ...(ceoMetadata
                     ? { metadata: { ...(existingCeo.metadata ?? {}), ...ceoMetadata } }
                     : {}),
@@ -2854,11 +2907,7 @@ const plugin = definePlugin({
                 }
                 await client.updateAgent(ceoAgentId, ceoPatch);
                 await syncExistingAgentSkills('ceo', existingCeo);
-                log(
-                  updateExistingAgentSettings
-                    ? '✓ Applied the selected agent settings to the existing CEO'
-                    : '✓ Preserved existing CEO adapter, model and runtime settings',
-                );
+                log('✓ Preserved existing CEO adapter, model and runtime settings');
               } catch (updateErr) {
                 warnings.push(
                   'Could not update existing CEO settings or skill assignments; continuing with existing configuration.',
@@ -2931,6 +2980,10 @@ const plugin = definePlugin({
             { issue: hiringPlanIssue, label: 'Hiring Plan' },
           ]) {
             if (!govIssue.issue?.id) continue;
+            if (provisioning.idle) {
+              handoffIssueIds.push(govIssue.issue.id);
+              continue;
+            }
             if (ceoPendingApproval) continue;
             try {
               await client.updateIssue(govIssue.issue.id, { assigneeAgentId: ceoAgentId });
@@ -2989,6 +3042,7 @@ const plugin = definePlugin({
               userCeoAdapter,
               companyDir,
               roleAdapterOverrides: assembleResult.roleAdapterOverrides?.get(roleName) ?? {},
+              permissionBypass: provisioning.permissionBypass,
             });
             const roleInstructionsDir = path.join(companyDir, 'agents', roleName);
             // Submit the complete external bundle in the hire approval snapshot.
@@ -3008,14 +3062,6 @@ const plugin = definePlugin({
                   roleAdapterConfig.engine = existingAgent.adapterConfig.engine;
                 }
                 await client.updateAgent(existingAgent.id, {
-                  ...(updateExistingAgentSettings
-                    ? {
-                        adapterType,
-                        adapterConfig: existingSettingsConfig(roleAdapterConfig),
-                        runtimeConfig: roleRuntimeConfig,
-                      }
-                    : {}),
-
                   metadata: { ...(existingAgent.metadata ?? {}), ...roleMetadata },
                   ...(!existingAgent.title && roleTitle ? { title: roleTitle } : {}),
                   ...(!existingAgent.capabilities && roleDescription
@@ -3122,12 +3168,17 @@ const plugin = definePlugin({
                 const createdRoutine = await client.createRoutine(companyId, {
                   title,
                   description: routine.description,
-                  assigneeAgentId,
+                  // Idle: staged paused and unassigned; Paperclip rejects pending assignees.
+                  ...(provisioning.idle ? {} : { assigneeAgentId }),
+                  status: provisioning.routineStatus,
                   ...routineProjectPayload(routine, mainProjectId),
                   priority: routine.priority || 'medium',
                   concurrencyPolicy: routineConcurrencyPolicy(routine),
                   catchUpPolicy: routine.catchUpPolicy || 'skip_missed',
                 });
+                if (provisioning.idle && createdRoutine?.id) {
+                  handoffRoutines.push({ id: createdRoutine.id, title, agentId: assigneeAgentId });
+                }
                 if (routine.schedule && createdRoutine?.id) {
                   await client.createRoutineTrigger(createdRoutine.id, {
                     kind: 'schedule',
@@ -3145,15 +3196,18 @@ const plugin = definePlugin({
               }
             }
           } else {
-            await syncExistingCompanyRoutines({
-              client,
-              companyId,
-              routines,
-              ceoAgentId,
-              teamAgentIds,
-              mainProjectId: assembleResult.mainProject?.id,
-              log,
-            });
+            handoffRoutines.push(
+              ...((await syncExistingCompanyRoutines({
+                client,
+                companyId,
+                routines,
+                ceoAgentId,
+                teamAgentIds,
+                mainProjectId: assembleResult.mainProject?.id,
+                log,
+                idle: provisioning.idle,
+              })) ?? []),
+            );
           }
 
           // Step 7: Create bootstrap issue.
@@ -3171,20 +3225,25 @@ const plugin = definePlugin({
           const issue = await client.createIssue(companyId, {
             title: `Bootstrap ${company.name || companyName}`,
             description: bootstrapDescription,
-            ...(ceoPendingApproval ? {} : { assigneeAgentId: ceoAgentId }),
+            ...(ceoPendingApproval || provisioning.idle ? {} : { assigneeAgentId: ceoAgentId }),
             status: 'todo',
           });
           bootstrapIssue = issue as { id: string; identifier?: string };
           log(`✓ Bootstrap task created: ${bootstrapIssue.identifier || bootstrapIssue.id}`);
-          if (ceoPendingApproval) {
+          if (ceoPendingApproval || provisioning.idle) {
             await client.putIssueDocument(bootstrapIssue.id, 'company-wizard-bootstrap', {
               title: 'Deferred bootstrap assignment',
               format: 'markdown',
-              body: JSON.stringify({ companyId, agentId: ceoAgentId, issueId: bootstrapIssue.id }),
+              body: JSON.stringify({
+                companyId,
+                agentId: ceoAgentId,
+                issueId: bootstrapIssue.id,
+                handoff: { issueIds: handoffIssueIds, routines: handoffRoutines },
+              }),
               baseRevisionId: null,
             });
             log(
-              'CEO hire awaits approval. Bootstrap remains unassigned until an explicit Start bootstrap action.',
+              'Bootstrap remains unassigned until an explicit Start bootstrap action (idle or pending CEO approval).',
             );
           }
 
@@ -3195,22 +3254,26 @@ const plugin = definePlugin({
           // pending approval (not yet invokable), which makes the watchdog upsert fail —
           // that is non-fatal, so we log and continue (the stall-detection routine still
           // covers the company).
-          try {
-            await client.setIssueWatchdog(bootstrapIssue.id, {
-              agentId: ceoAgentId,
-              instructions:
-                'Bootstrap/setup stalled. Re-read this issue and BOOTSTRAP.md, then resume: ' +
-                'create any missing goals/issues, link the pre-created projects and routines, ' +
-                'and unblock or reassign whatever stopped. Do not archive or delete any ' +
-                'execution workspace as part of recovery. Leave the issue in a clear final state.',
-            });
-            log('✓ Watchdog attached to bootstrap task (CEO self-recovery).');
-          } catch (wdErr) {
-            log(
-              `⚠ Could not attach bootstrap watchdog (non-fatal — likely CEO pending approval): ${
-                wdErr instanceof Error ? wdErr.message : String(wdErr)
-              }`,
-            );
+          if (provisioning.idle) {
+            log('Bootstrap watchdog deferred until explicit start (idle preset).');
+          } else {
+            try {
+              await client.setIssueWatchdog(bootstrapIssue.id, {
+                agentId: ceoAgentId,
+                instructions:
+                  'Bootstrap/setup stalled. Re-read this issue and BOOTSTRAP.md, then resume: ' +
+                  'create any missing goals/issues, link the pre-created projects and routines, ' +
+                  'and unblock or reassign whatever stopped. Do not archive or delete any ' +
+                  'execution workspace as part of recovery. Leave the issue in a clear final state.',
+              });
+              log('✓ Watchdog attached to bootstrap task (CEO self-recovery).');
+            } catch (wdErr) {
+              log(
+                `⚠ Could not attach bootstrap watchdog (non-fatal — likely CEO pending approval): ${
+                  wdErr instanceof Error ? wdErr.message : String(wdErr)
+                }`,
+              );
+            }
           }
         } catch (err) {
           log(`✗ Provisioning failed: ${err instanceof Error ? err.message : String(err)}`);

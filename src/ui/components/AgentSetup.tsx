@@ -35,19 +35,8 @@ export function AgentSetupFields({
       {existingCompany && (
         <div className="space-y-2">
           <p className="text-sm text-muted-foreground">
-            Existing agents keep their adapter, model, and runtime settings by default.
-          </p>
-          <label className="flex min-h-11 items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={value.updateExistingAgents === true}
-              onChange={(e) => onChange({ updateExistingAgents: e.target.checked })}
-            />
-            Apply wizard settings to existing agents
-          </label>
-          <p className="text-sm text-amber-700 dark:text-amber-300">
-            Warning: opting in changes existing agents’ adapter/model and applies wizard runtime
-            settings. A blank model uses the adapter default, not their current model.
+            Existing agents keep their adapter, model, and runtime settings. Change those in
+            Paperclip.
           </p>
         </div>
       )}
