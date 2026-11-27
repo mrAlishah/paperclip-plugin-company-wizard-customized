@@ -120,7 +120,7 @@ export function buildStudioRequestPlan(input, team) {
       expectedApproval: approval,
       description: describe(
         'gate1',
-        'Write the product-direction decision brief (see docs/studio-workflow.md), then mark this issue done to request the operator decision.',
+        'Write the product-direction decision brief in this issue: what is proposed, evidence as links, alternatives, risks, open questions and the exact decision requested. Then mark this issue done to request the operator decision. A brief is not an approval.',
       ),
     });
     add({
@@ -145,7 +145,7 @@ export function buildStudioRequestPlan(input, team) {
       expectedApproval: approval,
       description: describe(
         'gate2',
-        'Write the build-authorization brief: scope, plan, risks and the reviewer. Then mark this issue done to request the operator decision. The Delivery issue does not exist until the operator approves this gate and releases delivery.',
+        'Write the build-authorization brief in this issue: scope, plan, risks, the independent Code Reviewer and the exact decision requested. Then mark this issue done to request the operator decision. A brief is not an approval. The Delivery issue does not exist until the operator approves this gate and releases delivery.',
       ),
     });
   }

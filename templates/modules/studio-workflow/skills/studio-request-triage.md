@@ -17,3 +17,21 @@ Never:
 - approve your own gate or treat a brief as approval.
 
 If anything blocks you, comment the exact blocker and escalate to the operator.
+
+## Process reference (self-contained; this skill travels with exports, company documents do not)
+
+Request tree: Request (root) → Discovery → Gate 1 (when it applies) → Prototype → Gate 2 (build scope). A gate is an issue with a native approval stage that only the operator can approve. Delivery does not exist until the operator approves Gate 2 and releases delivery; never create Delivery or production-code work yourself.
+
+Workflows: A new idea (Gate 1 applies by default); B existing repository and C existing source (work in the project named by the request; Gate 1 does not apply by default).
+
+Depth: `lean` is the smallest set of issues with no standalone documents unless a gate or risk requires one; `standard` is one issue per specialist deliverable with short documents; `comprehensive` adds deeper attention where risk or uncertainty warrants it, not more documents for their own sake.
+
+Artifact policy values: `required`, `auto`, `on_demand`, `off`, `inherit`. Mandatory information may live in an issue comment or PR. Durable documents belong in the assigned project repository's `docs/`; before a repository exists, use issue documents.
+
+Specialists: Market Researcher (market, competitors, provenance), UX Researcher (users, usability), Product Owner (definition, acceptance), UI Designer (prototype), CTO (architecture), Engineer (implementation), QA, Security Engineer (by risk), Code Reviewer (independent review, never the author), DevOps (release), Technical Writer. Involve only those the request and risk justify; route through yourself when a role is absent.
+
+Authority (matrix version 1, **not approved by an operator**): all gates are decided by the operator. Delegated and automatic gates are restricted. Scope expansion, merge, deployment, spending, security decisions and any change to gates, blockers or this matrix are operator decisions. Agents never grant themselves privileges.
+
+Enforcement limits: Paperclip enforces the operator's approval on gate issues, but agents with issue access can edit blockers and policies or create unblocked issues. This process is guidance, not a security boundary. Never do these things.
+
+Gate brief: write what is proposed, evidence as links, alternatives, risks, open questions and the exact decision requested; then mark the gate issue done so Paperclip routes it to the operator. A brief is not an approval.

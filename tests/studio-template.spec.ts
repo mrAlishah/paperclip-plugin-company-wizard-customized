@@ -139,6 +139,21 @@ describe('studio preset', () => {
     }
   });
 
+  it('keeps the process rules inside the portable CEO skill, not only in company docs', async () => {
+    const skill = await readFile(
+      join(templatesDir, 'modules', 'studio-workflow', 'skills', 'studio-request-triage.md'),
+      'utf-8',
+    );
+    for (const phrase of [
+      'not approved by an operator',
+      'Delegated and automatic gates are restricted',
+      'Delivery does not exist until the operator approves Gate 2',
+      'not a security boundary',
+      'A brief is not an approval',
+    ])
+      expect(skill).toContain(phrase);
+  });
+
   it('studio template content is language-neutral and contains no secrets', async () => {
     const files = (await readdir(join(templatesDir, 'modules', 'studio-workflow'), {
       recursive: true,
