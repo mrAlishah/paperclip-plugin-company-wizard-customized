@@ -1,5 +1,15 @@
 # Paperclip compatibility — Company Wizard
 
+## Studio preset compatibility (0.9.0)
+
+Exercised on stock Paperclip `2026.1106.0` (npm package, commit `d69631b`) in an isolated provider-free instance; results are recorded with the release verification evidence. Not yet exercised on the dedicated Personal Studio build (`2026.1106.0+2601.git.278660149c`).
+
+- New agents start `paused` in lifecycle `verifying` and become assignable only when native verification passes. Studio intake treats anything other than `active`/`idle`/`running`/`error` as not ready.
+- A routine may be created `paused` with no assignee. Core rejects a pending-approval assignee even for a paused routine, so idle provisioning creates routines unassigned and assigns owners at explicit start.
+- Approval stages on issues are kept as submitted (including the `local-board` participant of a `local_trusted` instance). An agent can still edit blockers and execution policies; the operator's recorded approval is read from `executionState` (`status: completed`, `lastDecisionOutcome: approved`, the completed stage id).
+- Native export omits company documents. Selecting all skills includes Paperclip-bundled external skills whose unpinned GitHub source blocks import; export only the Studio-authored (`catalog`) skills.
+- Plugin action RPCs time out after 30 seconds. Provisioning 12 agents can exceed that on a loaded host while still completing server-side; check the company before retrying.
+
 ## Paperclip v2026.1106.0 compatibility (0.8.4)
 
 The prepared fork image at commit `c3127f07e8508d1046db5253d894033c7c3c15a1` was also exercised through real REST routes in a disposable `--network none` container. This does not modify the live deployment or prove provider/browser acceptance.

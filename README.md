@@ -264,6 +264,17 @@ Presets are curated starting points that bundle a set of modules and optional ro
 
 <br>
 
+## Studio preset (idle product-engineering studio)
+
+The `studio` preset provisions a research-led product-engineering organization that does nothing until the operator submits a **Studio request** (wizard → *Submit a Studio request*).
+
+- **Idle by default.** Routines are created paused and unassigned, the CEO timer is off, no issue is assigned, the watchdog is deferred and no permission-bypass flags are added. `start-bootstrap` performs the explicit handoff.
+- **Request tree.** A request becomes Request → Discovery → Gate 1 → Prototype → Gate 2 (build scope). Gates are native issues whose approval stage only the operator can approve. Everything is created unassigned, verified by read-back, and Discovery is released last. Resubmitting the same selections resumes instead of duplicating.
+- **Delivery after approval.** The Delivery issue does not exist until Gate 2 carries the operator's recorded approval and you click *Release delivery*. Agents with issue access can edit blockers and policies, so a pre-created Delivery issue would not be a real gate.
+- **Operator-only gates.** Delegated and automatic gate modes are restricted until an operator approves an authority matrix. Paperclip cannot stop an agent from creating unblocked work; the Studio process is guidance there, not a security boundary.
+- **Existing agents are never overwritten.** Re-provisioning does not patch adapter, model, effort or runtime settings of reused agents (the legacy `updateExistingAgents` option is ignored with a warning).
+- **Portability.** Use Paperclip's native company export with the Studio skills selected. Company documents are not part of a native export, so the process rules live in the CEO's skill.
+
 ## Modules
 
 Modules are composable capabilities you layer on top of the base team. Each module adds skills, tasks, and optionally heartbeat sections to the relevant roles. Modules are additive — you can combine them freely and they degrade gracefully when a role they extend isn't present.
