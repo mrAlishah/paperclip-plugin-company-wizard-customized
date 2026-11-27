@@ -1281,6 +1281,48 @@ export async function readWizardManifest(
   return current;
 }
 
+/**
+ * Write an issue document on hosts that require `baseRevisionId` to update one.
+ * A re-run can land on an existing document (the host returns the existing issue for
+ * an identical create). `keepExisting` leaves agent-maintained documents untouched;
+ * otherwise the current revision is updated. Returns whether it wrote.
+ */
+export async function writeIssueDocument(
+  client: any,
+  issueId: string,
+  key: string,
+  doc: { title: string; format: string; body: string },
+  options: { keepExisting?: boolean } = {},
+): Promise<boolean> {
+  try {
+    await client.putIssueDocument(issueId, key, { ...doc, baseRevisionId: null });
+    return true;
+  } catch (error) {
+    if ((error as any)?.status !== 409) throw error;
+    if (options.keepExisting) return false;
+    const current = await client.getIssueDocument(issueId, key);
+    if (current?.body === doc.body && current?.title === doc.title) return false;
+    await client.putIssueDocument(issueId, key, {
+      ...doc,
+      baseRevisionId: current?.latestRevisionId,
+    });
+    return true;
+  }
+}
+
+/**
+ * Without board approval Paperclip verifies each new hire immediately, which calls the
+ * hire's model. An idle Studio must not do that, so it requires approval to be on
+ * (the Wizard never changes that setting itself).
+ */
+export function hireApprovalPreflightError(company: any, populated = false): string | null {
+  if (company?.requireBoardApprovalForNewAgents === true) return null;
+  const name = company?.name ?? company?.id ?? 'unknown';
+  return populated
+    ? `Company "${name}" lets new agents start without board approval, so Paperclip would verify each Studio hire immediately and call its model. Nothing was changed. Enable "Require board approval for new agents" in the company settings, then run the Wizard again.`
+    : `Company "${name}" (id ${company?.id}) was created but not populated: it lets new agents start without board approval, so Paperclip would verify each Studio hire immediately and call its model. Enable "Require board approval for new agents" in that company's settings, then run "Update existing company" on it.`;
+}
+
 export async function saveWizardManifest(
   state: PluginStateClient,
   companyId: string,
@@ -1289,11 +1331,10 @@ export async function saveWizardManifest(
 ): Promise<void> {
   wizardManifestKey(companyId);
   if (rest) {
-    await rest.client.putIssueDocument(rest.issueId, 'company-wizard-manifest', {
+    await writeIssueDocument(rest.client, rest.issueId, 'company-wizard-manifest', {
       title: 'Company Wizard manifest',
       format: 'markdown',
       body: JSON.stringify(wizardManifest),
-      baseRevisionId: null,
     });
   }
   try {
@@ -2782,6 +2823,10 @@ const plugin = definePlugin({
           log(`Using existing company: ${existingCompanyId}`);
           company = await client.getCompany(existingCompanyId);
           companyId = company.id;
+          if (provisioning.idle) {
+            const preflight = hireApprovalPreflightError(company, true);
+            if (preflight) throw new Error(preflight);
+          }
           log(`✓ Target company "${company.name}" selected`);
           log('Keeping company hire policy as configured (board approvals may be required).');
           // Apply the exact policies shown in preview, preserving live workspace
@@ -2831,6 +2876,16 @@ const plugin = definePlugin({
           createdCompany = true;
           log(`✓ Company "${companyName}" created`);
 
+          if (provisioning.idle) {
+            // Read the real setting back; a create response may omit it.
+            const live = await client.getCompany(company.id);
+            const preflight = hireApprovalPreflightError({
+              ...live,
+              id: company.id,
+              name: companyName,
+            });
+            if (preflight) throw new Error(preflight);
+          }
           log('Keeping company hire policy as configured (board approvals may be required).');
         }
 
@@ -2949,19 +3004,25 @@ const plugin = definePlugin({
             priority: 'medium',
           });
           boardOperationsIssue = createdBoardOperationsIssue;
-          await client.putIssueDocument(createdBoardOperationsIssue.id, 'decision-log', {
-            title: 'Decision Log',
-            format: 'markdown',
-            body: buildDecisionLogBody({
-              companyName,
-              companyDescription,
-              preset: selectedPreset?.name,
-              moduleNames: effectiveModules,
-              roles: allRoleNames,
-              repositoryMode,
-              approvalMode,
-            }),
-          });
+          await writeIssueDocument(
+            client,
+            createdBoardOperationsIssue.id,
+            'decision-log',
+            {
+              title: 'Decision Log',
+              format: 'markdown',
+              body: buildDecisionLogBody({
+                companyName,
+                companyDescription,
+                preset: selectedPreset?.name,
+                moduleNames: effectiveModules,
+                roles: allRoleNames,
+                repositoryMode,
+                approvalMode,
+              }),
+            },
+            { keepExisting: true },
+          );
           log(
             `✓ Board Operations issue created${createdBoardOperationsIssue.identifier ? `: ${createdBoardOperationsIssue.identifier}` : ''}`,
           );
@@ -2973,15 +3034,21 @@ const plugin = definePlugin({
             priority: 'high',
           });
           hiringPlanIssue = createdHiringPlanIssue;
-          await client.putIssueDocument(createdHiringPlanIssue.id, 'hiring-plan', {
-            title: 'Hiring Plan',
-            format: 'markdown',
-            body: buildHiringPlanBody({
-              companyName,
-              roles: allRoleNames,
-              moduleNames: effectiveModules,
-            }),
-          });
+          await writeIssueDocument(
+            client,
+            createdHiringPlanIssue.id,
+            'hiring-plan',
+            {
+              title: 'Hiring Plan',
+              format: 'markdown',
+              body: buildHiringPlanBody({
+                companyName,
+                roles: allRoleNames,
+                moduleNames: effectiveModules,
+              }),
+            },
+            { keepExisting: true },
+          );
           log(
             `✓ Hiring Plan issue created${createdHiringPlanIssue.identifier ? `: ${createdHiringPlanIssue.identifier}` : ''}`,
           );
@@ -3400,17 +3467,22 @@ const plugin = definePlugin({
           bootstrapIssue = issue as { id: string; identifier?: string };
           log(`✓ Bootstrap task created: ${bootstrapIssue.identifier || bootstrapIssue.id}`);
           if (ceoPendingApproval || provisioning.idle) {
-            await client.putIssueDocument(bootstrapIssue.id, 'company-wizard-bootstrap', {
-              title: 'Deferred bootstrap assignment',
-              format: 'markdown',
-              body: JSON.stringify({
-                companyId,
-                agentId: ceoAgentId,
-                issueId: bootstrapIssue.id,
-                handoff: { issueIds: handoffIssueIds, routines: handoffRoutines },
-              }),
-              baseRevisionId: null,
-            });
+            await writeIssueDocument(
+              client,
+              bootstrapIssue.id,
+              'company-wizard-bootstrap',
+              {
+                title: 'Deferred bootstrap assignment',
+                format: 'markdown',
+                body: JSON.stringify({
+                  companyId,
+                  agentId: ceoAgentId,
+                  issueId: bootstrapIssue.id,
+                  handoff: { issueIds: handoffIssueIds, routines: handoffRoutines },
+                }),
+              },
+              { keepExisting: true },
+            );
             log(
               'Bootstrap remains unassigned until an explicit Start bootstrap action (idle or pending CEO approval).',
             );

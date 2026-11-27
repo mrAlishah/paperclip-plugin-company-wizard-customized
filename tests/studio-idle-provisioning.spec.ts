@@ -30,7 +30,10 @@ function stubHost(options: { existing?: { agents: any[]; routines: any[] } } = {
       if (path === '/api/companies' && method === 'GET') return json([]);
       if (path === '/api/companies' && method === 'POST')
         return json({ id: 'new-co', name: body.name });
-      if (path === '/api/companies/existing') return json({ id: 'existing', name: 'Existing' });
+      if (path === '/api/companies/existing')
+        return json({ id: 'existing', name: 'Existing', requireBoardApprovalForNewAgents: true });
+      if (path === '/api/companies/new-co' && method === 'GET')
+        return json({ id: 'new-co', name: 'Studio', requireBoardApprovalForNewAgents: true });
       if (path.endsWith('/settings/experimental')) return json({ enableIsolatedWorkspaces: false });
       if (path.endsWith('/agents') && method === 'GET') return json(options.existing?.agents ?? []);
       if (path.endsWith('/agent-hires') && method === 'POST')
