@@ -1,35 +1,30 @@
 # Company Wizard Suite 0.9.2-rc1 (Studio template 0.3.0): local release candidate report
 
-Date 2026-11-28. Branch `feat_studio_suite_rc2`, built on the protected R1.1 baseline `b99da0b` (tag `studio-r1.1-v0.9.1-local`). Local only: nothing pushed, installed on the operational instance, or published.
+Branch `feat_studio_suite_rc2`, built on the protected R1.1 baseline `b99da0b` (tag `studio-r1.1-v0.9.1-local`). Local only: nothing pushed, installed on an operational instance, or published. Ownership rule applied: Suite-owned work only; platform findings are referenced in [STUDIO-EXTERNAL-FINDINGS.md](STUDIO-EXTERNAL-FINDINGS.md) and tracked in the canonical SoT register. Procedures: [STUDIO-OPERATIONS.md](STUDIO-OPERATIONS.md).
 
-## Scope (ownership rule)
-Implemented: Suite-owned configuration and code only. Platform-owned findings are in [STUDIO-EXTERNAL-FINDINGS.md](STUDIO-EXTERNAL-FINDINGS.md) (report-only). Procedures: [STUDIO-OPERATIONS.md](STUDIO-OPERATIONS.md).
-
-## What changed
-| Item | Detail | Verified how |
+## What the candidate contains
+| Item | Detail | Verification |
 |---|---|---|
-| Studio Navigator role | `templates/roles/studio-navigator` (AGENTS, HEARTBEAT, SOUL, TOOLS, `role.meta.json`) in the studio preset; no manager, agent/skill creation off, 600 s timeout, no skills, no model/effort/provider pinned | offline tests; **host-verified** on an isolated instance (hired pending, settings as designed) |
-| Role hire hints | `provisioning` block in `role.meta.json`, resolved by `resolveRoleProvisioning`, new hires only, invalid hints ignored | unit tests |
-| Skill budget policy | `fallbackSkills: "primary-only"` on `studio-workflow`; studio preset: CEO 12 to 2 template skills, Engineer 14 to 9, PO 4 to 1; guard test caps every agent at 12 | assembly tests; host-verified skill counts (CEO 6 incl. platform skills, Engineer 9, max 9) |
-| Delivery text | names the independent reviewer, states hand-off rules (instructions only) | unit tests |
-| Re-provision with pending hires | frozen-config 409 is skipped with a warning instead of aborting the whole update (found on the isolated host) | unit test + **host re-run succeeded** |
-| Portability test | no machine paths or credential-shaped strings in 317+ template files | vitest |
-| Versions | plugin 0.9.2, studio template 0.3.0 | manifest/package match |
+| Studio Navigator role | optional, in the studio preset; no manager, agent/skill creation off, 600 s timeout, no skills, no provider/model/effort pinned | offline; fake host; isolated host |
+| Navigator identity | reuse by `templateRole` marker; unmarked look-alike or ambiguous matches are skipped with a warning (no duplicate, nothing edited); explicit adoption via `adoptAgents` preserves identity, model, effort, connection | 10 unit tests + 8 worker-level fake-host scenarios (fresh, repeated, managed, manual, adoption, ambiguous, unrelated) |
+| Native review stage | Delivery carries a `review` stage whose only participant is the Code Reviewer; read back before anything starts | unit tests; isolated host persisted the stage and matched the reviewer. Covers Delivery completion only |
+| Skill budget | `fallbackSkills: primary-only` on `studio-workflow`; every agent <= 12 skills; only fallbacks removed, Superpowers and core engineering assignments intact | assembly tests incl. a before/after diff test |
+| Re-provisioning | frozen pending-hire configuration is skipped with a warning | unit test; isolated host (twice, identical fingerprint) |
+| Portability | no machine paths or credential-shaped strings in templates | vitest; export scan |
 
 ## Evidence
-- Offline: typecheck clean; vitest **465/465 (37 files)**; logic **287/287**; production build OK.
-- Isolated host (disposable loopback instance, empty HOME, no credentials, removed afterwards; script and result in `~/paperclip-releases/studio-rc2-v0.9.2-rc1/verification/`): native install of the packed 0.9.2 (status ready); studio preset provisioned: **13 agents all pending approval, 0 runs, 0 active routines, 0 assigned issues, no bypass flags, no connections**; Navigator settings as designed; native export preview: 13 agents, 37 skills, Navigator present, 0 machine paths, 0 secret-shaped strings; re-provision twice: identical agent fingerprint, one Navigator, 0 runs.
-- Not done (needs authorization): any model-backed run or verification probe; Navigator provisioning on the operational instance; the Task Board and Studio R11 were not touched.
+- Offline: typecheck clean; vitest 473/473 (38 files); logic 301/301; production build OK.
+- Isolated hosts (disposable, loopback, empty HOME, no credentials, removed): instance A installed the packed artifact natively, provisioned the studio preset into a company with board approval on (13 agents pending approval, 0 runs, 0 routines active, 0 assigned issues, 0 connections, 0 verification events), exported natively (101 files, 13 agents incl. Navigator, 37 skills, no local paths, no secret-shaped strings, only the 3 scaffolding issues), and re-provisioned twice unchanged. Fresh empty instance B imported the export: 13 agents **paused**, same roles and skill counts, same governance fingerprint (manager, timeout, heartbeat, concurrency, no bypass, no connection), 0 runs, 0 verification events, no leaked source paths, no demo or run content.
+- Gap found and recorded (not repairable by the Suite): imported agents lose their permissions (Navigator: creation back on). Candidate finding A; operator step documented.
+- Not done (needs authorization): any real agent run or probe; install on Studio R11; real-agent workflow validation.
 
 ## Artifacts
-`~/paperclip-releases/studio-rc2-v0.9.2-rc1/plugin/starlein-paperclip-plugin-company-wizard-0.9.2.tgz` with `SHA256SUMS`; verification folder above. The accepted 0.9.1 release and Master Template export are unchanged.
+`~/paperclip-releases/studio-rc2-v0.9.2-rc1/`: `plugin/starlein-paperclip-plugin-company-wizard-0.9.2.tgz` + `SHA256SUMS`; `export/studio-master-template-export.json` + `SHA256SUMS`; `verification/` (host.sh, stage1.mjs, stage2.mjs, results). The accepted 0.9.1 release and Master Template export are unchanged.
 
-## Remaining Suite-owned gaps
-1. Runtime validation of A/B/C workflows with real agents (needs a run budget and operator gates).
-2. Reviewer independence is instruction-level; ownership question A1 is open (external findings doc).
-3. No clean Master Template native export yet: it needs a fresh empty company from this candidate (provision, export, import, compare) when a probe-free window is authorized; the isolated preview above is the interim evidence.
-4. A hand-made Navigator is not matched by "update existing company" (documented).
-5. UI discoverability of the Navigator is limited to the role list and docs; no new UI was added by design.
+## Remaining Suite-owned work
+1. Real-agent validation of workflows A, B and C (run and probe budget plus operator gates).
+2. Decide the child-issue review enforcement ownership question.
+3. Install decision: upgrade Studio R11 (backup first) or provision a clean company from this candidate.
 
 ## Rollback
-Reinstall 0.9.1 from `~/paperclip-releases/studio-r1.1-v0.9.1/` (checksum recorded); `git switch feat_studio_rebuild` or tag `studio-r1.1-v0.9.1-local`. A new hire created from 0.9.2 is not removed by a downgrade.
+Reinstall 0.9.1 from `~/paperclip-releases/studio-r1.1-v0.9.1/`; `git switch feat_studio_rebuild` or tag `studio-r1.1-v0.9.1-local`. Hires created from 0.9.2 are not removed by a downgrade.

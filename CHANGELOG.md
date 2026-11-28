@@ -16,6 +16,10 @@ Studio template 0.3.0.
 - **Navigator identity:** reuse by the `templateRole` marker; an unmarked look-alike or several candidates are skipped with a warning (no duplicate hire, nothing edited); explicit adoption via `adoptAgents: {"studio-navigator": "<agentId>"}` for roles that opt in (`provisioning.manualAdoption`), preserving the agent's identity, model, effort and connection.
 - `docs/STUDIO-OPERATIONS.md` and `docs/STUDIO-EXTERNAL-FINDINGS.md` (report-only register of platform findings).
 
+### Known limitations
+- Native export/import does not carry agent permissions: an imported Studio Navigator has agent and skill creation enabled until the operator switches them off (docs/STUDIO-OPERATIONS.md).
+- The Delivery review stage covers completing Delivery only; review issues created later by agents rely on instructions.
+
 ### Verification
 Offline unit, assembly and fake-host tests; isolated provider-free host validation (see docs/STUDIO-RC2-DELIVERY-REPORT.md). No provider, probe or real run.
 
