@@ -449,6 +449,16 @@ export async function assembleCompany({
 
   const skillRecords = [];
 
+  // Compatibility policy: a selected module may declare `"fallbackSkills": "primary-only"`.
+  // Fallback skills are then not installed on safety-net roles while a primary owner is
+  // present. Each assigned skill adds a bundle path to the runner's launch arguments
+  // (hard-capped, see docs/STUDIO-OPERATIONS.md), and the Studio CEO overflowed it.
+  let primaryOnlyFallbacks = false;
+  for (const moduleName of moduleNames) {
+    const meta = await readJson(join(templatesDir, 'modules', moduleName, 'module.meta.json'));
+    if (meta?.fallbackSkills === 'primary-only') primaryOnlyFallbacks = true;
+  }
+
   for (const moduleName of moduleNames) {
     const moduleDir = join(templatesDir, 'modules', moduleName);
     if (!(await exists(moduleDir))) {
@@ -617,7 +627,7 @@ export async function assembleCompany({
       await installSkill(primary, `${skillName}.md`, 'primary');
 
       // Fallback owners get the fallback skill
-      if (cap.fallbackSkill) {
+      if (cap.fallbackSkill && !primaryOnlyFallbacks) {
         for (const fallbackRole of cap.owners) {
           if (fallbackRole === primary) continue;
           if (!allRoles.has(fallbackRole)) continue;

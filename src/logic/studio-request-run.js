@@ -153,6 +153,29 @@ const docField = (body, name) =>
   body?.match(new RegExp(`^- ${name}: (.+)$`, 'm'))?.[1]?.trim() ?? null;
 
 /**
+ * Delivery description. The operating rules are instructions to agents, NOT host
+ * enforcement: a demo showed a re-review assigned to the change's author, so the
+ * independent reviewer is named explicitly and the hand-off rules are spelled out.
+ */
+export function deliveryDescription(requestKey, reviewer) {
+  const who = reviewer?.id
+    ? `${reviewer.name || 'Code Reviewer'} (agent ${reviewer.id})`
+    : 'the Code Reviewer';
+  return [
+    studioIssueMarker(requestKey, 'delivery'),
+    '',
+    'Gate 2 was approved by the operator. Decompose delivery.',
+    '',
+    'Operating rules (agent instructions; the host does not enforce them, the operator verifies):',
+    `- Independent reviewer: ${who}. Every review and every re-review issue is assigned to that agent, never to the author of the change.`,
+    '- Never reassign a task back to its implementer after review, and never review work you wrote.',
+    '- Keep one active task at a time: create the next task only when the previous one is done. Do not create tasks for agents that are paused or not approved; ask the operator instead.',
+    '- State the kind of test evidence you produced (real browser, or DOM simulation). If no real-browser run is available to you, ask the operator for browser acceptance instead of claiming it.',
+    '- When blocked, post one comment saying what is needed and from whom, then stop.',
+  ].join('\n');
+}
+
+/**
  * Create the Delivery issue only after the operator's recorded Gate 2 approval.
  * Paperclip lets agents edit blockers and policies, so a pre-created Delivery
  * issue could be opened without the operator. Here the runtime-written decision
@@ -215,9 +238,12 @@ export async function releaseStudioDelivery(client, companyId, { requestIdentifi
     if (!live.some((a) => a.metadata?.templateRole === 'code-reviewer' && ELIGIBLE.has(a.status)))
       return { error: 'Delivery needs an eligible non-author Code Reviewer.' };
 
+    const reviewer = live.find(
+      (a) => a.metadata?.templateRole === 'code-reviewer' && ELIGIBLE.has(a.status),
+    );
     const created = await client.createIssue(companyId, {
       title: 'Delivery',
-      description: `${studioIssueMarker(requestKey, 'delivery')}\n\nGate 2 was approved by the operator. Decompose delivery. Every code change needs a non-author Code Reviewer stage.`,
+      description: deliveryDescription(requestKey, reviewer),
       status: 'todo',
       parentId: root.id,
       projectId: g.projectId || undefined,

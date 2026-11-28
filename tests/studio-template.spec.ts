@@ -36,6 +36,7 @@ const STUDIO_ROLES = [
   'product-owner',
   'qa',
   'security-engineer',
+  'studio-navigator',
   'technical-writer',
   'ui-designer',
   'ux-researcher',
@@ -63,7 +64,7 @@ async function assembleStudio(extra: { skipModuleIssues?: boolean } = {}) {
 
 describe('studio preset', () => {
   it('declares the studio version and the idle posture', () => {
-    expect(studio.version).toBe('0.2.1');
+    expect(studio.version).toBe('0.3.0');
     expect(resolveProvisioningDefaults(studio)).toMatchObject({
       idle: true,
       routineStatus: 'paused',

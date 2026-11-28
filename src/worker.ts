@@ -30,6 +30,10 @@ import {
 } from './logic/ceo-defaults.js';
 // @ts-ignore
 import { resolveProvisioningDefaults } from './logic/provisioning-defaults.js';
+// @ts-ignore — plain JS module, bundled by esbuild
+import { resolveRoleProvisioning } from './logic/role-provisioning.js';
+// @ts-ignore — plain JS module, bundled by esbuild
+import { isPendingConfigFrozenError } from './logic/pending-hire.js';
 // @ts-ignore
 import { releaseStudioDelivery, runStudioRequest } from './logic/studio-request-run.js';
 // @ts-ignore
@@ -952,6 +956,14 @@ async function setExternalInstructionsBundle({
     });
     log(`✓ Pointed instructions at external dir ${sourceDir} (entry ${entryFile})`);
   } catch (err) {
+    // A hire still awaiting board approval is frozen by the host but already holds the
+    // full bundle from its hire request: skip it instead of aborting the whole update.
+    if (isPendingConfigFrozenError(err)) {
+      log(
+        `⚠ Skipped instruction sync for an agent that still awaits board approval (${agentId}); it keeps the configuration submitted with its hire request.`,
+      );
+      return;
+    }
     // Current hosts restrict external paths to instance administrators. Do not
     // claim success or launch bootstrap with stale/missing role instructions.
     const detail = err instanceof Error ? err.message : String(err);
@@ -3286,6 +3298,11 @@ const plugin = definePlugin({
             roleAdapterConfig.instructionsBundleMode = 'external';
             roleAdapterConfig.instructionsRootPath = roleInstructionsDir;
             roleAdapterConfig.instructionsEntryFile = 'AGENTS.md';
+            // Optional role hints (new hires only): no manager, permissions, run timeout.
+            const roleHire = resolveRoleProvisioning(roleTemplate, ceoAgentId);
+            if (roleHire.timeoutSec !== undefined && roleAdapterConfig.timeoutSec === undefined) {
+              roleAdapterConfig.timeoutSec = roleHire.timeoutSec;
+            }
 
             const existingAgent = existingByTemplateRole.get(roleName);
             if (existingAgent?.id) {
@@ -3332,7 +3349,8 @@ const plugin = definePlugin({
               title: roleTitle,
               ...(roleDescription ? { capabilities: roleDescription } : {}),
               metadata: roleMetadata,
-              reportsTo: ceoAgentId,
+              reportsTo: roleHire.reportsTo,
+              ...(roleHire.permissions ? { permissions: roleHire.permissions } : {}),
               adapterType,
               adapterConfig: roleAdapterConfig,
               desiredSkills: desiredSkillsForRole(roleName),

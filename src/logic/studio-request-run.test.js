@@ -239,3 +239,18 @@ describe('releaseStudioDelivery', () => {
     assert.match((await releaseStudioDelivery(client, 'co', {})).error, /identifier/);
   });
 });
+
+import { deliveryDescription } from './studio-request-run.js';
+describe('deliveryDescription', () => {
+  it('names the independent reviewer and states the hand-off rules', () => {
+    const text = deliveryDescription('req-12345678', { id: 'agent-9', name: 'Code Reviewer' });
+    assert.match(text, /studio-request:req-12345678:delivery/);
+    assert.match(text, /Code Reviewer \(agent agent-9\)/);
+    assert.match(text, /never to the author/);
+    assert.match(text, /host does not enforce/);
+    assert.match(text, /real browser, or DOM simulation/);
+  });
+  it('falls back to the role name when no reviewer id is known', () => {
+    assert.match(deliveryDescription('req-12345678', null), /the Code Reviewer\./);
+  });
+});

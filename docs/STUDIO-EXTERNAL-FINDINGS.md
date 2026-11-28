@@ -1,0 +1,20 @@
+# Studio external findings register (report only)
+
+Findings owned by Paperclip Core, the Runner/Harness, provider authentication, the host or external tools. **Report-only:** the Suite does not implement fixes for these (ownership rule). "Suite mitigation" lists what the Suite configuration does to stay compatible, not a repair. Evidence is in `~/paperclip-studio-r11/` (ACCEPTANCE, RELIABILITY-FINDINGS, BROWSER-QA-ASSESSMENT) from instance studio-r11 (Core 99203b9f95, 2026-11-27).
+
+| ID | Finding | Owner | Evidence | Impact | Blocks Suite? | Suite mitigation (not a fix) |
+|---|---|---|---|---|---|---|
+| F1 | Runner launch contract caps one launch argument at 4096 B; the permissions argument grows ~172 B per assigned skill (CEO with 17 skills = 4554 B failed) | Runner/Harness | runner state + `codex_provider.rs` check | Agent fails in seconds, then native retries | No | 12-skill ceiling and primary-only fallback skills in the studio preset |
+| F2 | No company-wide run/concurrency cap; native automatic retry and recovery re-queue unstarted work; overlapping runs by different agents | Core scheduling | run list (29 runs vs 25 cap), activity `issue.continued_automatically` | Run budgets can be exceeded | Yes for unattended autonomy | Idle by default, one-agent-at-a-time procedure (docs) |
+| F3 | Pausing mid-run leaves an unverified attempt; the issue gets a recovery action and later wakes are cancelled (`previous_execution_unverified`) until the board resolves it | Core recovery | `agent_wakeup_requests`, `issue_recovery_actions` | A paused-then-resumed specialist does not start | Yes for that issue | Procedure: resolve the Recovery card first |
+| F4 | `pausing` can remain after a pause request while a run finishes; a pending wake can then fire | Core lifecycle | one unplanned Navigator run | Unplanned run | No | Procedure: verify `paused` |
+| F5 | Agents whose manager is paused never run ("escalation path paused") | Core | UI warning, QA non-start | Silent non-start | No | Navigator has no manager; procedure for others |
+| F6 | Approving a review/approval stage requires a comment in the same request; the UI status menu sends none | Core/UI | HTTP 4xx text on STU-6 | Gates cannot be recorded from the issue menu | No | Documented API/PATCH step |
+| F7 | Native New-agent flow defaults to `maxConcurrentRuns` 20, run timeout 0, and creates/assigns permissions on | Core | Navigator hire record | Hand-made agents are unbounded | No | Wizard hires set concurrency 1; Navigator hint sets timeout/permissions |
+| F8 | Agent sandbox cannot start `node` without `OPENSSL_CONF`, has no tmp dir, cannot run system Chrome, and the bundled Chromium segfaults inside it | Runner sandbox | `codex sandbox` reproduction (no model) | No real-browser QA by agents | Yes for agent browser QA | DOM-level tests allowed; browser acceptance operator-assisted (documented) |
+| F9 | Agent sandbox profile grants read access to `~/.ssh`, `~/.git-credentials`, `~/.config/gh` | Runner/security | runner permission argument | Credential exposure to any agent | Operator decision | None; do not store secrets in those paths if unacceptable |
+| F10 | Claude CLI 2.1.332 prints a short sign-in link; Core's `parseSetupTokenPrompt` accepts only the full URL | Core adapter | parser run on captured output | Anthropic sign-in stuck | Fixed per instance by env var | None in the Suite |
+| F11 | Pending hires freeze configuration (cannot set effort/connection before approval) and approval triggers a verification | Core lifecycle | checkpoint 3 | Config only after first verify | No | Documented activation order |
+
+## Ownership ambiguity (operator input requested before any implementation)
+- **A1. Reviewer independence enforcement.** Host enforcement would use native review-stage policy on the issues the CEO creates during Delivery. The Suite can only hand agents prose, because the child issues do not exist when the Suite runs. Should enforcement be (a) Suite-owned configuration of native review stages if Paperclip lets the Suite template them, or (b) a platform capability request? Until decided, the Suite ships instruction hardening only.

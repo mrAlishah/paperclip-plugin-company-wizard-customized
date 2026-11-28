@@ -4,6 +4,20 @@ All notable changes to the Company Wizard plugin are documented here.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.9.2-rc1] - 2026-11-28 (local release candidate, not installed)
+
+Studio template 0.3.0.
+
+### Added
+- **Studio Navigator** role (`studio-navigator`) in the studio preset: on-demand operator advisor, no manager, no schedule, agent/skill creation off, 600 s run timeout, no skills, model/effort/connection left to the operator. Read-only limits are instructions, not host enforcement.
+- Role-level hire hints (`provisioning` in `role.meta.json`: `reportsTo: null`, `permissions`, `timeoutSec`), applied to new hires only; invalid hints are ignored.
+- `fallbackSkills: "primary-only"` module flag (set on `studio-workflow`): fallback skills are not installed while a primary owner is present. Keeps agents inside the runner's launch-argument budget (studio preset: CEO 12 to 2, Engineer 14 to 9 template skills).
+- Delivery issue text names the independent Code Reviewer and states hand-off rules (instructions only).
+- `docs/STUDIO-OPERATIONS.md` and `docs/STUDIO-EXTERNAL-FINDINGS.md` (report-only register of platform findings).
+
+### Verification
+Offline only: new unit and assembly tests. No provider, probe or live-host run.
+
 ## [0.8.4] - 2026-11-11
 
 ### Fixed

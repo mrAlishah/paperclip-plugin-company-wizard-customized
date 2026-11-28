@@ -66,3 +66,7 @@ Production coding starts only after Gate 2 is approved. Every code change goes t
 ## Limits of enforcement
 
 Paperclip enforces gate approvers and blockers on the issues it holds. It does not stop an agent from creating a new unblocked issue elsewhere. Do not do this. Process rules in this document are guidance, not a security boundary.
+
+## Asking the Studio Navigator
+
+The optional Studio Navigator answers the operator on demand (Agents > Studio Navigator > Chat): what is happening, why something is blocked, and the next safe action, in the operator's language. It is advisory, has no schedule, does not report to the CEO, and its read-only limits are instructions, not host enforcement. Resume it only for a question and pause it afterwards.
