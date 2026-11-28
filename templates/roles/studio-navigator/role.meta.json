@@ -9,8 +9,12 @@
   "enhances": [],
   "provisioning": {
     "reportsTo": null,
-    "permissions": { "canCreateAgents": false, "canCreateSkills": false },
-    "timeoutSec": 600
+    "permissions": {
+      "canCreateAgents": false,
+      "canCreateSkills": false
+    },
+    "timeoutSec": 600,
+    "manualAdoption": true
   },
   "adapter": {}
 }

@@ -34,6 +34,8 @@ import { resolveProvisioningDefaults } from './logic/provisioning-defaults.js';
 import { resolveRoleProvisioning } from './logic/role-provisioning.js';
 // @ts-ignore — plain JS module, bundled by esbuild
 import { isPendingConfigFrozenError } from './logic/pending-hire.js';
+// @ts-ignore — plain JS module, bundled by esbuild
+import { resolveRoleAgent } from './logic/role-adoption.js';
 // @ts-ignore
 import { releaseStudioDelivery, runStudioRequest } from './logic/studio-request-run.js';
 // @ts-ignore
@@ -2096,11 +2098,21 @@ const plugin = definePlugin({
             typeof roleTemplate.title === 'string' && roleTemplate.title.trim()
               ? roleTemplate.title.trim()
               : formatRoleName(roleName);
-          const existing = existingByTemplateRole.get(roleName);
+          const resolution = resolveRoleAgent({
+            roleName,
+            roleTemplate,
+            agents: Array.isArray(existingAgents) ? existingAgents : [],
+            adoptAgentId: (params.adoptAgents as Record<string, string> | undefined)?.[roleName],
+          });
           agents.push({
             role: roleName,
             title: roleTitle,
-            action: existing ? 'update' : 'hire',
+            action:
+              resolution.action === 'skip'
+                ? 'skip'
+                : resolution.action === 'create'
+                  ? 'hire'
+                  : 'update',
           });
         }
 
@@ -3251,9 +3263,11 @@ const plugin = definePlugin({
           );
 
           existingByTemplateRole = new Map<string, any>();
+          let existingAgentList: any[] = [];
           if (existingCompanyId && teamRoles.length > 0) {
             const agents = await client.listAgents(companyId);
             if (Array.isArray(agents)) {
+              existingAgentList = agents;
               for (const a of agents) {
                 const tr = a?.metadata?.templateRole;
                 if (tr && a?.status !== 'terminated' && a?.role !== 'ceo') {
@@ -3304,7 +3318,30 @@ const plugin = definePlugin({
               roleAdapterConfig.timeoutSec = roleHire.timeoutSec;
             }
 
-            const existingAgent = existingByTemplateRole.get(roleName);
+            // Identity is the templateRole marker, never a display name. Roles that opt in
+            // (the Studio Navigator) may be adopted explicitly via params.adoptAgents; an
+            // unmarked look-alike or an ambiguous match is reported and left untouched.
+            const resolution = resolveRoleAgent({
+              roleName,
+              roleTemplate,
+              agents: existingAgentList,
+              adoptAgentId: (params.adoptAgents as Record<string, string> | undefined)?.[roleName],
+            });
+            if (resolution.action === 'skip') {
+              if (resolution.warning) warnings.push(resolution.warning);
+              log(`⚠ ${resolution.warning}`);
+              continue;
+            }
+            const existingAgent =
+              resolution.action === 'reuse' || resolution.action === 'adopt'
+                ? resolution.agent
+                : undefined;
+            if (resolution.action === 'adopt') {
+              existingByTemplateRole.set(roleName, existingAgent);
+              log(
+                `✓ Adopting existing agent ${existingAgent.id} as ${roleTitle} (explicit request)`,
+              );
+            }
             if (existingAgent?.id) {
               try {
                 if (

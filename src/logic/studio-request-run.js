@@ -1,5 +1,7 @@
 import {
   buildStudioRequestPlan,
+  hasIndependentReviewStage,
+  independentReviewPolicy,
   studioIssueMarker,
   STUDIO_REQUEST_DOCUMENT_KEY,
 } from './studio-request.js';
@@ -167,7 +169,7 @@ export function deliveryDescription(requestKey, reviewer) {
     'Gate 2 was approved by the operator. Decompose delivery.',
     '',
     'Operating rules (agent instructions; the host does not enforce them, the operator verifies):',
-    `- Independent reviewer: ${who}. Every review and every re-review issue is assigned to that agent, never to the author of the change.`,
+    `- Independent reviewer: ${who}. The Delivery issue carries a native review stage naming this agent (host-enforced for completing Delivery only). Every review and re-review issue you create is assigned to that agent, never to the author of the change.`,
     '- Never reassign a task back to its implementer after review, and never review work you wrote.',
     '- Keep one active task at a time: create the next task only when the previous one is done. Do not create tasks for agents that are paused or not approved; ask the operator instead.',
     '- State the kind of test evidence you produced (real browser, or DOM simulation). If no real-browser run is available to you, ask the operator for browser acceptance instead of claiming it.',
@@ -244,6 +246,7 @@ export async function releaseStudioDelivery(client, companyId, { requestIdentifi
     const created = await client.createIssue(companyId, {
       title: 'Delivery',
       description: deliveryDescription(requestKey, reviewer),
+      executionPolicy: independentReviewPolicy(reviewer.id),
       status: 'todo',
       parentId: root.id,
       projectId: g.projectId || undefined,
@@ -252,6 +255,12 @@ export async function releaseStudioDelivery(client, companyId, { requestIdentifi
     if (verified?.parentId !== root.id)
       return {
         error: 'Delivery was created but could not be verified; nothing was started.',
+        deliveryIssueId: created.id,
+      };
+    if (!hasIndependentReviewStage(verified.executionPolicy, reviewer.id))
+      return {
+        error:
+          'Delivery was created but its independent review stage could not be verified; nothing was started. Check the Delivery issue in Paperclip.',
         deliveryIssueId: created.id,
       };
     await client.updateIssue(created.id, { assigneeAgentId: ceo.id });

@@ -66,6 +66,46 @@ describe('Studio preset: Navigator and skill-size compatibility (offline)', () =
     );
   });
 
+  it('the primary-only policy removes only fallback skills and keeps the accepted engineering coverage', async () => {
+    const withPolicy = (await assembleStudio(outputDir)).result.roleSkillSlugs;
+    const outputDir2 = await mkdtemp(join(tmpdir(), 'suite-b-'));
+    try {
+      const without = (await assembleStudio(outputDir2, { withoutStudioWorkflow: true })).result
+        .roleSkillSlugs;
+      const all = new Set([...withPolicy.keys(), ...without.keys()]);
+      for (const role of all) {
+        const kept = new Set(withPolicy.get(role) ?? []);
+        const before = new Set(without.get(role) ?? []);
+        for (const slug of before)
+          if (!kept.has(slug))
+            assert.ok(slug.includes('fallback'), `${role} lost non-fallback skill ${slug}`);
+        for (const slug of kept)
+          if (!before.has(slug))
+            assert.equal(slug, 'studio-request-triage', `${role} gained unexpected ${slug}`);
+      }
+    } finally {
+      await rm(outputDir2, { recursive: true, force: true });
+    }
+
+    // Superpowers (pinned v7.0.2) and core engineering skills stay with their roles.
+    const has = (role, slugs) => {
+      const got = new Set(withPolicy.get(role) ?? []);
+      for (const slug of slugs) assert.ok(got.has(slug), `${role} must keep ${slug}`);
+    };
+    has('engineer', [
+      'test-driven-development',
+      'systematic-debugging',
+      'verification-before-completion',
+      'receiving-code-review',
+      'pr-workflow',
+    ]);
+    has('qa', ['systematic-debugging', 'verification-before-completion']);
+    has('code-reviewer', ['verification-before-completion']);
+    has('devops', ['verification-before-completion']);
+    has('security-engineer', ['verification-before-completion']);
+    has('ceo', ['studio-request-triage']);
+  });
+
   it('still installs fallbacks outside the Studio (policy is opt-in per module)', async () => {
     const { result } = await assembleStudio(outputDir, { withoutStudioWorkflow: true });
     const ceo = result.roleSkillSlugs.get('ceo') ?? [];

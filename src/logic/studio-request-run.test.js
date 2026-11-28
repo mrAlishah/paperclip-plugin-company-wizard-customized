@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { runStudioRequest, releaseStudioDelivery } from './studio-request-run.js';
+import { hasIndependentReviewStage, independentReviewPolicy } from './studio-request.js';
 
 const input = {
   title: 'Habit tracker',
@@ -252,5 +253,81 @@ describe('deliveryDescription', () => {
   });
   it('falls back to the role name when no reviewer id is known', () => {
     assert.match(deliveryDescription('req-12345678', null), /the Code Reviewer\./);
+  });
+});
+
+describe('Delivery independent review stage (native)', () => {
+  async function released(wrap) {
+    const client = fakeClient({ agents: team() });
+    await runStudioRequest(client, 'co', { ...input, requestKey: 'req-review-0001' });
+    const all = [...client.issues.values()];
+    const root = all.find((i) => i.title.startsWith('Request:'));
+    const gate2 = all.find((i) => i.title.startsWith('Gate 2'));
+    const stage = gate2.executionPolicy.stages[0];
+    stage.id = stage.id ?? 'stage-1';
+    Object.assign(gate2, {
+      status: 'done',
+      executionState: {
+        status: 'completed',
+        lastDecisionOutcome: 'approved',
+        completedStageIds: [stage.id],
+      },
+    });
+    wrap?.(client);
+    const result = await releaseStudioDelivery(client, 'co', {
+      requestIdentifier: root.identifier,
+    });
+    return { client, result };
+  }
+
+  it('creates Delivery with a review stage whose only participant is the Code Reviewer', async () => {
+    const { client, result } = await released();
+    assert.equal(result.error, undefined);
+    const delivery = [...client.issues.values()].find((i) => i.title === 'Delivery');
+    assert.equal(hasIndependentReviewStage(delivery.executionPolicy, 'cr-1'), true);
+    assert.notEqual(delivery.assigneeAgentId, 'cr-1', 'executor is the CEO, never the reviewer');
+    assert.equal(delivery.assigneeAgentId, 'ceo-1');
+  });
+
+  it('starts nothing when the host did not persist the review stage', async () => {
+    const { client, result } = await released((c) => {
+      const create = c.createIssue.bind(c);
+      c.createIssue = (company, body) =>
+        create(company, body.title === 'Delivery' ? { ...body, executionPolicy: undefined } : body);
+    });
+    assert.match(result.error, /independent review stage could not be verified/);
+    const delivery = [...client.issues.values()].find((i) => i.title === 'Delivery');
+    assert.equal(delivery.assigneeAgentId, null, 'no assignee, nothing started');
+  });
+
+  it('policy helpers reject look-alikes', () => {
+    assert.equal(hasIndependentReviewStage(independentReviewPolicy('cr-1'), 'cr-1'), true);
+    assert.equal(hasIndependentReviewStage(independentReviewPolicy('cr-1'), 'other'), false);
+    assert.equal(
+      hasIndependentReviewStage(
+        { stages: [{ type: 'approval', participants: [{ type: 'agent', agentId: 'cr-1' }] }] },
+        'cr-1',
+      ),
+      false,
+    );
+    assert.equal(
+      hasIndependentReviewStage(
+        {
+          stages: [
+            {
+              type: 'review',
+              participants: [
+                { type: 'agent', agentId: 'cr-1' },
+                { type: 'agent', agentId: 'ceo-1' },
+              ],
+            },
+          ],
+        },
+        'cr-1',
+      ),
+      false,
+    );
+    assert.equal(hasIndependentReviewStage(null, 'cr-1'), false);
+    assert.equal(hasIndependentReviewStage(independentReviewPolicy(''), ''), false);
   });
 });

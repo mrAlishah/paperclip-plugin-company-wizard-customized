@@ -46,3 +46,9 @@ export function buildStudioRequestPlan(
 ):
   | { issues: IssueSpec[]; document: { key: 'studio-request'; title: string; body: string } }
   | { error: string };
+
+export const independentReviewPolicy: (reviewerAgentId: string) => Record<string, unknown>;
+export function hasIndependentReviewStage(
+  policy: unknown,
+  reviewerAgentId: string | null | undefined,
+): boolean;

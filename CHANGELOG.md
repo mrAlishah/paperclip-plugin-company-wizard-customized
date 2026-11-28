@@ -12,11 +12,12 @@ Studio template 0.3.0.
 - **Studio Navigator** role (`studio-navigator`) in the studio preset: on-demand operator advisor, no manager, no schedule, agent/skill creation off, 600 s run timeout, no skills, model/effort/connection left to the operator. Read-only limits are instructions, not host enforcement.
 - Role-level hire hints (`provisioning` in `role.meta.json`: `reportsTo: null`, `permissions`, `timeoutSec`), applied to new hires only; invalid hints are ignored.
 - `fallbackSkills: "primary-only"` module flag (set on `studio-workflow`): fallback skills are not installed while a primary owner is present. Keeps agents inside the runner's launch-argument budget (studio preset: CEO 12 to 2, Engineer 14 to 9 template skills).
-- Delivery issue text names the independent Code Reviewer and states hand-off rules (instructions only).
+- Delivery issue text names the independent Code Reviewer and states hand-off rules (instructions only), and the Delivery issue now carries a **native review stage** whose only participant is the Code Reviewer (the host excludes the executor). It is read back and verified; if it is not persisted, nothing is started. It gates completing Delivery only, not child issues created later by agents.
+- **Navigator identity:** reuse by the `templateRole` marker; an unmarked look-alike or several candidates are skipped with a warning (no duplicate hire, nothing edited); explicit adoption via `adoptAgents: {"studio-navigator": "<agentId>"}` for roles that opt in (`provisioning.manualAdoption`), preserving the agent's identity, model, effort and connection.
 - `docs/STUDIO-OPERATIONS.md` and `docs/STUDIO-EXTERNAL-FINDINGS.md` (report-only register of platform findings).
 
 ### Verification
-Offline only: new unit and assembly tests. No provider, probe or live-host run.
+Offline unit, assembly and fake-host tests; isolated provider-free host validation (see docs/STUDIO-RC2-DELIVERY-REPORT.md). No provider, probe or real run.
 
 ## [0.8.4] - 2026-11-11
 
