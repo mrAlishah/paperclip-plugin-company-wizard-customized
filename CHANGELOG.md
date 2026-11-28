@@ -4,6 +4,11 @@ All notable changes to the Company Wizard plugin are documented here.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.9.3] - 2026-11-28 (corrective release)
+
+### Fixed
+- **Studio Navigator** now references and must consult `docs/studio-workflow.md` and `docs/studio-authority-matrix.md` before explaining workflows A/B/C, depth, gates or authority (previously only the CEO linked them, so the Navigator guessed wrong definitions). New optional module key `docRoles` lists roles that reference a module's docs without owning a capability; `studio-workflow` sets `["studio-navigator"]`. Regression tests added.
+
 ## [0.9.2-rc1] - 2026-11-28 (local release candidate, not installed)
 
 Studio template 0.3.0.

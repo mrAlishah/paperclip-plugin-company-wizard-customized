@@ -49,6 +49,30 @@ describe('Studio preset: Navigator and skill-size compatibility (offline)', () =
     assert.deepEqual(result.roleSkillSlugs.get('studio-navigator') ?? [], []);
   });
 
+  it('points the Navigator at the authoritative workflow and authority docs, which exist', async () => {
+    const { result } = await assembleStudio(outputDir);
+    const agents = await readFile(
+      join(result.companyDir, 'agents', 'studio-navigator', 'AGENTS.md'),
+      'utf8',
+    );
+    for (const doc of ['studio-workflow.md', 'studio-authority-matrix.md']) {
+      assert.ok(agents.includes(`docs/${doc}`), `instructions name docs/${doc}`);
+      assert.ok(agents.includes(`Read: \`../../docs/${doc}\``), `shared-docs link for ${doc}`);
+      await access(join(result.companyDir, 'docs', doc)); // reachable from the company dir (its cwd)
+    }
+    assert.match(agents, /Never guess/);
+    assert.match(agents, /Workflow A, B or C/);
+  });
+
+  it('does not link workflow docs to the Navigator when the module is absent', async () => {
+    const { result } = await assembleStudio(outputDir, { withoutStudioWorkflow: true });
+    const agents = await readFile(
+      join(result.companyDir, 'agents', 'studio-navigator', 'AGENTS.md'),
+      'utf8',
+    );
+    assert.ok(!agents.includes('Read: `../../docs/studio-workflow.md`'));
+  });
+
   it('keeps every agent under the skill budget and the CEO free of fallback skills', async () => {
     const { result } = await assembleStudio(outputDir);
     for (const [role, slugs] of result.roleSkillSlugs) {

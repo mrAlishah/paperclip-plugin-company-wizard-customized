@@ -8,5 +8,6 @@
       "owners": ["ceo"]
     }
   ],
-  "issues": []
+  "issues": [],
+  "docRoles": ["studio-navigator"]
 }

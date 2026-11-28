@@ -527,6 +527,8 @@ export async function assembleCompany({
         if (routine.assignTo && allRoles.has(routine.assignTo)) moduleRoles.add(routine.assignTo);
       }
       for (const r of moduleJson?.activatesWithRoles ?? []) if (allRoles.has(r)) moduleRoles.add(r);
+      // docRoles: roles that must reference this module's docs without owning a capability.
+      for (const r of moduleJson?.docRoles ?? []) if (allRoles.has(r)) moduleRoles.add(r);
       // No specific role association → treat as company-wide (visible to everyone).
       const rolesForDocs = moduleRoles.size > 0 ? moduleRoles : new Set(['*']);
       const docs = await readdir(docsDir);
