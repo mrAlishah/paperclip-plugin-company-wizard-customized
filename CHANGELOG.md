@@ -4,6 +4,19 @@ All notable changes to the Company Wizard plugin are documented here.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.9.4] - 2026-11-30 (orchestration policy corrective release)
+
+Evidence: Studio acceptance (workflows A/B/C). Real agents delivered working software but needed about 14 operator interventions; several were avoidable Suite orchestration weaknesses.
+
+### Changed
+- **Native QA gate:** Delivery now carries a second native review stage naming the QA Engineer (after the Code Reviewer stage) when an eligible QA Engineer exists. Both stages are verified after creation; otherwise nothing starts. Without QA the Delivery text says so.
+- **Proportional policy:** `studio-workflow.md` gains a "Responsibilities by kind" table (mandatory, conditional, optional, human, with what is host-enforced versus instruction-only). Lean removes optional work, never review or QA.
+- **CEO delegation:** the Delivery description and the `studio-request-triage` skill name the specialists, require creating tasks up front with native `blockedByIssueIds`, route review to the Code Reviewer and QA to the QA Engineer, require closing review/QA tasks, and forbid the CEO from silently replacing a needed specialist. CTO is conditional on technical planning/risk (always for existing source and new ideas); Product Owner on product decisions (always for new ideas); research stays optional.
+- **Discovery:** delegates product definition to the Product Owner (new ideas) and technical assessment to the CTO, and warns when a needed role exists but is paused (its Gate brief would fall back to the CEO).
+
+### Tests
+- Required QA stage, no QA stage without an eligible QA Engineer, conditional CTO/PO text, unavailable-role warning, preserved human gates.
+
 ## [0.9.3] - 2026-11-28 (corrective release)
 
 ### Fixed

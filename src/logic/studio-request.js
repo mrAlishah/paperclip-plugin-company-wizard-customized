@@ -23,12 +23,15 @@ const humanGate = (boardUserId) => ({
  * Native independent code review on the Delivery issue: Paperclip routes the
  * issue to a participant other than its executor before it can complete (the host
  * excludes the executor from participant selection). Covers Delivery completion
- * only; child issues created later by agents are not covered.
+ * only; child issues created later by agents are not covered. A QA Engineer, when
+ * present, gets a second native review stage so QA evidence is host-required too.
  */
-export const independentReviewPolicy = (reviewerAgentId) => ({
+export const independentReviewPolicy = (reviewerAgentId, qaAgentId) => ({
   mode: 'normal',
   commentRequired: true,
-  stages: [{ type: 'review', participants: [{ type: 'agent', agentId: reviewerAgentId }] }],
+  stages: [reviewerAgentId, qaAgentId]
+    .filter(Boolean)
+    .map((agentId) => ({ type: 'review', participants: [{ type: 'agent', agentId }] })),
 });
 
 /** True when the persisted policy holds a review stage whose only participant is the reviewer. */
@@ -129,13 +132,30 @@ export function buildStudioRequestPlan(input, team) {
       `${brief || '(no brief provided)'}\n\nWorkflow: ${i.workflow} · Depth: ${i.depth} · Scope: ${deliveryScope}. Selections are recorded in the \`${STUDIO_REQUEST_DOCUMENT_KEY}\` document.`,
     ),
   });
+  const delegation = [];
+  if (i.workflow === 'new_idea' && roles['product-owner'])
+    delegation.push('Delegate product definition and acceptance criteria to the Product Owner.');
+  if (roles.cto)
+    delegation.push(
+      i.workflow === 'existing_repo'
+        ? 'Delegate the technical assessment to the CTO unless the change is trivially small.'
+        : 'Delegate the technical assessment and plan to the CTO.',
+    );
+  const missing = (t.unavailableRoles || []).filter((r) => r !== 'code-reviewer');
+  if (missing.length)
+    delegation.push(
+      `These roles exist but are not available (paused or not approved): ${missing.join(', ')}. Their work falls back to you only for coordination; ask the operator to resume the ones this request needs, then stop.`,
+    );
   add({
     key: 'discovery',
     title: 'Discovery & definition',
     assigneeAgentId: ceo,
     description: describe(
       'discovery',
-      'Follow the studio-request-triage skill. Decompose discovery for the selected workflow and depth, then summarize findings for the next gate.',
+      [
+        'Follow the studio-request-triage skill. Decompose discovery for the selected workflow and depth, then summarize findings for the next gate.',
+        ...delegation,
+      ].join('\n\n'),
     ),
   });
   let gateBlocker = 'discovery';

@@ -55,9 +55,13 @@ export async function runStudioRequest(client, companyId, input, { templateVersi
       const role = a.metadata?.templateRole;
       if (role && a.role !== 'ceo' && ELIGIBLE.has(a.status)) roleAgentIds[role] = a.id;
     }
+    const unavailableRoles = live
+      .filter((a) => a.role !== 'ceo' && a.metadata?.templateRole && !ELIGIBLE.has(a.status))
+      .map((a) => a.metadata.templateRole)
+      .filter((r) => ['cto', 'product-owner', 'qa', 'code-reviewer'].includes(r));
     const plan = buildStudioRequestPlan(
       { ...input, templateVersion },
-      { ceoAgentId: ceo.id, boardUserId: client.boardUserId, roleAgentIds },
+      { ceoAgentId: ceo.id, boardUserId: client.boardUserId, roleAgentIds, unavailableRoles },
     );
     if (plan.error) return { error: plan.error };
 
@@ -159,22 +163,34 @@ const docField = (body, name) =>
  * enforcement: a demo showed a re-review assigned to the change's author, so the
  * independent reviewer is named explicitly and the hand-off rules are spelled out.
  */
-export function deliveryDescription(requestKey, reviewer) {
-  const who = reviewer?.id
-    ? `${reviewer.name || 'Code Reviewer'} (agent ${reviewer.id})`
-    : 'the Code Reviewer';
-  return [
+export function deliveryDescription(requestKey, reviewer, extra = {}) {
+  const { qa, cto, productOwner, workflow, depth } = extra;
+  const nm = (a, fallback) => (a?.id ? `${a.name || fallback} (agent ${a.id})` : `the ${fallback}`);
+  const who = nm(reviewer, 'Code Reviewer');
+  const lines = [
     studioIssueMarker(requestKey, 'delivery'),
     '',
-    'Gate 2 was approved by the operator. Decompose delivery.',
+    'Gate 2 was approved by the operator. Decompose delivery. You coordinate; you do not replace a mandatory or needed specialist.',
     '',
-    'Operating rules (agent instructions; the host does not enforce them, the operator verifies):',
-    `- Independent reviewer: ${who}. The Delivery issue carries a native review stage naming this agent (host-enforced for completing Delivery only). Every review and re-review issue you create is assigned to that agent, never to the author of the change.`,
+    `Required (every depth${depth ? `, this request is ${depth}` : ''}), proportionate to the change:`,
+    `- Independent code review by ${who}. Native review stage on this issue (host-enforced for completing Delivery). Every review issue you create is assigned to that agent, never to the author.`,
+    qa
+      ? `- QA verification by ${nm(qa, 'QA Engineer')}. Native QA review stage on this issue (host-enforced). Create a QA task for that agent after implementation: test output, an edge-case table, and state whether browser testing was done.`
+      : '- QA: no QA Engineer is available. The reviewer records test evidence; state the kind of evidence and ask the operator for anything you cannot produce.',
+    '',
+    'Conditional:',
+    `- CTO${cto?.id ? ` (agent ${cto.id})` : ''}: create a technical assessment task BEFORE implementation when the work needs technical planning, an architecture decision or has meaningful technical risk (always for existing source code${workflow === 'new_idea' ? ' and new ideas' : ''}; for an existing repository unless the change is trivially small).`,
+    `- Product Owner${productOwner?.id ? ` (agent ${productOwner.id})` : ''}: involve when acceptance criteria or product decisions are needed (always for a new idea).`,
+    '- Market and UX research: only if the request needs them; none by default in Lean.',
+    '',
+    'Operating rules (agent instructions; only the two review stages above are host-enforced, the operator verifies the rest):',
+    '- Create the tasks up front with native dependencies (blockedByIssueIds) so each owner starts when its blockers are done: assessment, implementation, then review and QA (both blocked by implementation). Close each review or QA task (done) when its verdict is posted.',
     '- Never reassign a task back to its implementer after review, and never review work you wrote.',
-    '- Keep one active task at a time: create the next task only when the previous one is done. Do not create tasks for agents that are paused or not approved; ask the operator instead.',
-    '- State the kind of test evidence you produced (real browser, or DOM simulation). If no real-browser run is available to you, ask the operator for browser acceptance instead of claiming it.',
+    '- Do not create tasks for agents that are paused or not approved; ask the operator once and stop.',
+    '- State the kind of test evidence you produced (real browser, or DOM simulation). If no real-browser run is available, ask the operator for browser acceptance instead of claiming it.',
     '- When blocked, post one comment saying what is needed and from whom, then stop.',
-  ].join('\n');
+  ];
+  return lines.join('\n');
 }
 
 /**
@@ -243,10 +259,19 @@ export async function releaseStudioDelivery(client, companyId, { requestIdentifi
     const reviewer = live.find(
       (a) => a.metadata?.templateRole === 'code-reviewer' && ELIGIBLE.has(a.status),
     );
+    const byRole = (r) =>
+      live.find((a) => a.metadata?.templateRole === r && ELIGIBLE.has(a.status));
+    const qa = byRole('qa');
     const created = await client.createIssue(companyId, {
       title: 'Delivery',
-      description: deliveryDescription(requestKey, reviewer),
-      executionPolicy: independentReviewPolicy(reviewer.id),
+      description: deliveryDescription(requestKey, reviewer, {
+        qa,
+        cto: byRole('cto'),
+        productOwner: byRole('product-owner'),
+        workflow: docField(doc?.body, 'workflow'),
+        depth: docField(doc?.body, 'depth'),
+      }),
+      executionPolicy: independentReviewPolicy(reviewer.id, qa?.id),
       status: 'todo',
       parentId: root.id,
       projectId: g.projectId || undefined,
@@ -263,8 +288,14 @@ export async function releaseStudioDelivery(client, companyId, { requestIdentifi
           'Delivery was created but its independent review stage could not be verified; nothing was started. Check the Delivery issue in Paperclip.',
         deliveryIssueId: created.id,
       };
+    if (qa && !hasIndependentReviewStage(verified.executionPolicy, qa.id))
+      return {
+        error:
+          'Delivery was created but its QA review stage could not be verified; nothing was started. Check the Delivery issue in Paperclip.',
+        deliveryIssueId: created.id,
+      };
     await client.updateIssue(created.id, { assigneeAgentId: ceo.id });
-    return { deliveryIssueId: created.id, released: true };
+    return { deliveryIssueId: created.id, released: true, qaStage: Boolean(qa) };
   } catch (err) {
     return {
       error: `${err instanceof Error ? err.message : String(err)}. Nothing further was started.`,

@@ -248,7 +248,8 @@ describe('deliveryDescription', () => {
     assert.match(text, /studio-request:req-12345678:delivery/);
     assert.match(text, /Code Reviewer \(agent agent-9\)/);
     assert.match(text, /never to the author/);
-    assert.match(text, /host does not enforce/);
+    assert.match(text, /only the two review stages above are host-enforced/);
+    assert.match(text, /blockedByIssueIds/);
     assert.match(text, /real browser, or DOM simulation/);
   });
   it('falls back to the role name when no reviewer id is known', () => {
@@ -329,5 +330,114 @@ describe('Delivery independent review stage (native)', () => {
     );
     assert.equal(hasIndependentReviewStage(null, 'cr-1'), false);
     assert.equal(hasIndependentReviewStage(independentReviewPolicy(''), ''), false);
+  });
+});
+
+describe('proportional orchestration policy (Suite 0.9.4)', () => {
+  const withQa = () => [...team(), agent('qa-1', 'qa')];
+  const deliveryOf = async (agents) => {
+    const client = fakeClient({ agents });
+    await runStudioRequest(client, 'co', { ...input, requestKey: 'req-policy-0001' });
+    const all = [...client.issues.values()];
+    const root = all.find((i) => i.title.startsWith('Request:'));
+    const gate2 = all.find((i) => i.title.startsWith('Gate 2'));
+    const stage = gate2.executionPolicy.stages[0];
+    stage.id = stage.id ?? 'stage-1';
+    Object.assign(gate2, {
+      status: 'done',
+      executionState: {
+        status: 'completed',
+        lastDecisionOutcome: 'approved',
+        completedStageIds: [stage.id],
+      },
+    });
+    const result = await releaseStudioDelivery(client, 'co', {
+      requestIdentifier: root.identifier,
+    });
+    return {
+      client,
+      result,
+      delivery: [...client.issues.values()].find((i) => i.title === 'Delivery'),
+    };
+  };
+
+  it('requires QA natively: Delivery carries a QA review stage after the code review stage', async () => {
+    const { result, delivery } = await deliveryOf(withQa());
+    assert.equal(result.error, undefined);
+    assert.deepEqual(
+      delivery.executionPolicy.stages.map((s) => s.participants[0].agentId),
+      ['cr-1', 'qa-1'],
+    );
+    assert.equal(delivery.assigneeAgentId, 'ceo-1');
+  });
+
+  it('adds no QA stage when no QA Engineer is available and says so in the instructions', async () => {
+    const { delivery } = await deliveryOf(team());
+    assert.equal(delivery.executionPolicy.stages.length, 1);
+    assert.match(delivery.description, /no QA Engineer is available/);
+  });
+
+  it('does not use a paused QA Engineer as a stage participant', async () => {
+    const agents = withQa();
+    agents.find((a) => a.id === 'qa-1').status = 'paused';
+    const { delivery } = await deliveryOf(agents);
+    assert.equal(delivery.executionPolicy.stages.length, 1);
+  });
+
+  it('keeps Lean proportional: mandatory review and QA, conditional CTO/PO, optional research', async () => {
+    const { delivery } = await deliveryOf(withQa());
+    assert.match(delivery.description, /Independent code review/);
+    assert.match(delivery.description, /QA verification/);
+    assert.match(delivery.description, /Conditional:[\s\S]*CTO[\s\S]*Product Owner/);
+    assert.match(delivery.description, /Market and UX research: only if the request needs them/);
+    assert.match(delivery.description, /do not replace a mandatory or needed specialist/);
+  });
+
+  it('names the CTO and Product Owner for delegation when present', () => {
+    const text = deliveryDescription(
+      'req-12345678',
+      { id: 'cr-1' },
+      {
+        cto: { id: 'cto-1' },
+        productOwner: { id: 'po-1' },
+        qa: { id: 'qa-1' },
+        workflow: 'new_idea',
+        depth: 'lean',
+      },
+    );
+    assert.match(text, /CTO \(agent cto-1\)/);
+    assert.match(text, /Product Owner \(agent po-1\)/);
+    assert.match(text, /always for existing source code and new ideas/);
+  });
+
+  it('discovery delegates to present specialists and warns about unavailable ones', async () => {
+    const agents = withQa();
+    agents.find((a) => a.id === 'cto-1').status = 'paused';
+    const client = fakeClient({ agents });
+    await runStudioRequest(client, 'co', {
+      ...input,
+      workflow: 'new_idea',
+      requestKey: 'req-policy-0002',
+    });
+    const discovery = [...client.issues.values()].find((i) => i.title === 'Discovery & definition');
+    assert.match(
+      discovery.description,
+      /Delegate product definition and acceptance criteria to the Product Owner/,
+    );
+    assert.match(discovery.description, /not available \(paused or not approved\): cto/);
+  });
+
+  it('preserves the human approval gates (operator-only approval stages)', async () => {
+    const client = fakeClient({ agents: withQa() });
+    await runStudioRequest(client, 'co', {
+      ...input,
+      workflow: 'new_idea',
+      requestKey: 'req-policy-0003',
+    });
+    for (const title of ['Gate 1', 'Gate 2']) {
+      const gate = [...client.issues.values()].find((i) => i.title.startsWith(title));
+      assert.equal(gate.executionPolicy.stages[0].type, 'approval');
+      assert.equal(gate.executionPolicy.stages[0].participants[0].type, 'user');
+    }
   });
 });

@@ -27,11 +27,24 @@ For B and C the request names the target project. Work uses that project's works
 
 ## Depth
 
-The request selects `lean`, `standard` or `comprehensive`. Depth sets how much process a phase needs, not whether Gate 2 exists.
+The request selects `lean`, `standard` or `comprehensive`. Depth sets how much process a phase needs, not whether Gate 2 or the engineering safeguards exist.
 
 - **Lean** — the smallest set of issues and no standalone documents unless a gate or risk requires one. Record findings in issue comments.
 - **Standard** — one issue per specialist deliverable with short documents.
 - **Comprehensive** — deeper specialist attention where risk or uncertainty warrants it. It does not mean every document exists.
+
+## Responsibilities by kind
+
+| Responsibility | Kind | Enforced by |
+| --- | --- | --- |
+| Independent code review by a non-author | Mandatory at every depth | Native review stage on Delivery (host); review task assignment (instruction) |
+| QA verification with proportionate evidence (test output, edge cases, browser or non-browser stated) | Mandatory at every depth | Native QA review stage on Delivery when a QA Engineer is present (host); QA task (instruction) |
+| Gate 1 (workflow A) and Gate 2 (build) | Human approval | Native approval stages (host) |
+| CTO technical assessment before implementation | Conditional: when the work needs technical planning, an architecture decision or has meaningful technical risk (always for A and C; for B unless the change is trivially small) | Instruction |
+| Product Owner product definition and acceptance criteria | Conditional: when product decisions are needed (always for A) | Instruction |
+| Market and UX research | Optional: only when the request needs them; none by default in Lean | Instruction |
+
+Lean removes optional work, never the mandatory safeguards. The CEO coordinates and never silently replaces a mandatory or needed specialist: if one is paused or not approved, it asks the operator and stops.
 
 ## Artifact policy
 

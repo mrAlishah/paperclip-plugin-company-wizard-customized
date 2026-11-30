@@ -35,3 +35,9 @@ Authority (matrix version 1, **not approved by an operator**): all gates are dec
 Enforcement limits: Paperclip enforces the operator's approval on gate issues, but agents with issue access can edit blockers and policies or create unblocked issues. This process is guidance, not a security boundary. Never do these things.
 
 Gate brief: write what is proposed, evidence as links, alternatives, risks, open questions and the exact decision requested; then mark the gate issue done so Paperclip routes it to the operator. A brief is not an approval.
+
+## Delegation (all depths)
+- Name the specialists the work needs from the Responsibilities table in `studio-workflow.md`. Do their work yourself only for coordination, never for a mandatory or needed specialist role.
+- Create the tasks up front with native dependencies (`blockedByIssueIds`) so each owner starts when its blockers are done: technical assessment, implementation, then review and QA (both blocked by implementation).
+- Review tasks go to the Code Reviewer and QA tasks to the QA Engineer, never to the implementer. Close a review or QA task when its verdict is posted.
+- If a needed specialist is paused or not approved, post one comment asking the operator and stop.
