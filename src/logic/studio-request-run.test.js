@@ -374,14 +374,52 @@ describe('proportional orchestration policy (Suite 0.9.4)', () => {
   it('adds no QA stage when no QA Engineer is available and says so in the instructions', async () => {
     const { delivery } = await deliveryOf(team());
     assert.equal(delivery.executionPolicy.stages.length, 1);
-    assert.match(delivery.description, /no QA Engineer is available/);
+    assert.match(delivery.description, /no QA Engineer role \(not provisioned\)/);
   });
 
-  it('does not use a paused QA Engineer as a stage participant', async () => {
+  it('blocks Delivery release when the QA Engineer is provisioned but paused (never silently omitted)', async () => {
     const agents = withQa();
     agents.find((a) => a.id === 'qa-1').status = 'paused';
-    const { delivery } = await deliveryOf(agents);
-    assert.equal(delivery.executionPolicy.stages.length, 1);
+    const client = fakeClient({ agents: withQa() });
+    await runStudioRequest(client, 'co', { ...input, requestKey: 'req-policy-0004' });
+    const all = [...client.issues.values()];
+    const root = all.find((i) => i.title.startsWith('Request:'));
+    const gate2 = all.find((i) => i.title.startsWith('Gate 2'));
+    const stage = gate2.executionPolicy.stages[0];
+    stage.id = stage.id ?? 'stage-1';
+    Object.assign(gate2, {
+      status: 'done',
+      executionState: {
+        status: 'completed',
+        lastDecisionOutcome: 'approved',
+        completedStageIds: [stage.id],
+      },
+    });
+    client.listAgents = async () => agents;
+    const result = await releaseStudioDelivery(client, 'co', {
+      requestIdentifier: root.identifier,
+    });
+    assert.match(result.error, /QA Engineer is provisioned but not available/);
+    assert.equal(
+      [...client.issues.values()].some((i) => i.title === 'Delivery'),
+      false,
+    );
+  });
+
+  it('blocks a build request when the QA Engineer is provisioned but paused, but not other scopes', async () => {
+    const agents = withQa();
+    agents.find((a) => a.id === 'qa-1').status = 'paused';
+    const blocked = await runStudioRequest(fakeClient({ agents }), 'co', {
+      ...input,
+      requestKey: 'req-policy-0005',
+    });
+    assert.match(blocked.error, /QA is mandatory for a build/);
+    const ok = await runStudioRequest(fakeClient({ agents }), 'co', {
+      ...input,
+      deliveryScope: 'discovery',
+      requestKey: 'req-policy-0006',
+    });
+    assert.equal(ok.error, undefined);
   });
 
   it('keeps Lean proportional: mandatory review and QA, conditional CTO/PO, optional research', async () => {

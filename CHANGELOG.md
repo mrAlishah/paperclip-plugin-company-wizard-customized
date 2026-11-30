@@ -4,6 +4,11 @@ All notable changes to the Company Wizard plugin are documented here.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.9.5] - 2026-11-30
+
+### Fixed
+- Mandatory QA can no longer disappear silently: a build request and Delivery release are blocked (with an explanation) when a QA Engineer is provisioned but not available (paused or pending approval). Only a company without the QA role gets a Delivery without a QA stage, and its text says "not provisioned". Code Reviewer behavior is unchanged (already blocking).
+
 ## [0.9.4] - 2026-11-30 (orchestration policy corrective release)
 
 Evidence: Studio acceptance (workflows A/B/C). Real agents delivered working software but needed about 14 operator interventions; several were avoidable Suite orchestration weaknesses.

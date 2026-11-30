@@ -9,6 +9,18 @@ import {
 // Statuses Paperclip can assign work to (it rejects pending, paused and terminated agents).
 const ELIGIBLE = new Set(['active', 'idle', 'running', 'error']);
 
+/**
+ * QA is mandatory for a build. A QA Engineer that is provisioned but unavailable
+ * (paused, pending approval) blocks the build instead of being silently skipped;
+ * only a company without the role at all gets a Delivery without a QA stage, and
+ * its text says so.
+ */
+export function qaPrerequisiteError(live) {
+  const qaAgents = live.filter((a) => a.metadata?.templateRole === 'qa');
+  if (!qaAgents.length || qaAgents.some((a) => ELIGIBLE.has(a.status))) return null;
+  return `A QA Engineer is provisioned but not available (status: ${qaAgents[0].status}). QA is mandatory for a build: approve or resume it in Paperclip, then try again.`;
+}
+
 const blockerIds = (issue) => {
   if (Array.isArray(issue?.blockedByIssueIds)) return issue.blockedByIssueIds;
   if (Array.isArray(issue?.blockedBy)) return issue.blockedBy.map((b) => b?.id ?? b?.issueId);
@@ -50,6 +62,10 @@ export async function runStudioRequest(client, companyId, input, { templateVersi
       return {
         error: `The CEO is not ready (status: ${ceo?.status ?? 'missing'}). Approve or resume it in Paperclip, then submit again.`,
       };
+    if ((input?.deliveryScope ?? 'build') === 'build') {
+      const qaError = qaPrerequisiteError(live);
+      if (qaError) return { error: qaError };
+    }
     const roleAgentIds = {};
     for (const a of live) {
       const role = a.metadata?.templateRole;
@@ -176,7 +192,7 @@ export function deliveryDescription(requestKey, reviewer, extra = {}) {
     `- Independent code review by ${who}. Native review stage on this issue (host-enforced for completing Delivery). Every review issue you create is assigned to that agent, never to the author.`,
     qa
       ? `- QA verification by ${nm(qa, 'QA Engineer')}. Native QA review stage on this issue (host-enforced). Create a QA task for that agent after implementation: test output, an edge-case table, and state whether browser testing was done.`
-      : '- QA: no QA Engineer is available. The reviewer records test evidence; state the kind of evidence and ask the operator for anything you cannot produce.',
+      : '- QA: this company has no QA Engineer role (not provisioned). The reviewer records test evidence; state the kind of evidence and ask the operator for anything you cannot produce.',
     '',
     'Conditional:',
     `- CTO${cto?.id ? ` (agent ${cto.id})` : ''}: create a technical assessment task BEFORE implementation when the work needs technical planning, an architecture decision or has meaningful technical risk (always for existing source code${workflow === 'new_idea' ? ' and new ideas' : ''}; for an existing repository unless the change is trivially small).`,
@@ -256,6 +272,8 @@ export async function releaseStudioDelivery(client, companyId, { requestIdentifi
     if (!live.some((a) => a.metadata?.templateRole === 'code-reviewer' && ELIGIBLE.has(a.status)))
       return { error: 'Delivery needs an eligible non-author Code Reviewer.' };
 
+    const qaError = qaPrerequisiteError(live);
+    if (qaError) return { error: qaError };
     const reviewer = live.find(
       (a) => a.metadata?.templateRole === 'code-reviewer' && ELIGIBLE.has(a.status),
     );
