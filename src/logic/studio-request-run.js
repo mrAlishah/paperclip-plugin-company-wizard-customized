@@ -243,7 +243,10 @@ export async function releaseStudioDelivery(client, companyId, { requestIdentifi
     const gate2 = find('gate2');
     if (!gate2) return { error: 'Gate 2 of this request could not be found.' };
     const existing = find('delivery');
-    if (existing) return { deliveryIssueId: existing.id, alreadyReleased: true };
+    // Assignment is the last step, so an unassigned Delivery is an interrupted release.
+    const prior = existing && (await client.getIssue(existing.id));
+    if (prior?.assigneeAgentId || prior?.assigneeUserId)
+      return { deliveryIssueId: existing.id, alreadyReleased: true };
 
     const g = await client.getIssue(gate2.id);
     const stage = (g?.executionPolicy?.stages ?? []).find((s) => s?.type === 'approval');
@@ -280,20 +283,22 @@ export async function releaseStudioDelivery(client, companyId, { requestIdentifi
     const byRole = (r) =>
       live.find((a) => a.metadata?.templateRole === r && ELIGIBLE.has(a.status));
     const qa = byRole('qa');
-    const created = await client.createIssue(companyId, {
-      title: 'Delivery',
-      description: deliveryDescription(requestKey, reviewer, {
-        qa,
-        cto: byRole('cto'),
-        productOwner: byRole('product-owner'),
-        workflow: docField(doc?.body, 'workflow'),
-        depth: docField(doc?.body, 'depth'),
-      }),
-      executionPolicy: independentReviewPolicy(reviewer.id, qa?.id),
-      status: 'todo',
-      parentId: root.id,
-      projectId: g.projectId || undefined,
-    });
+    const created =
+      existing ??
+      (await client.createIssue(companyId, {
+        title: 'Delivery',
+        description: deliveryDescription(requestKey, reviewer, {
+          qa,
+          cto: byRole('cto'),
+          productOwner: byRole('product-owner'),
+          workflow: docField(doc?.body, 'workflow'),
+          depth: docField(doc?.body, 'depth'),
+        }),
+        executionPolicy: independentReviewPolicy(reviewer.id, qa?.id),
+        status: 'todo',
+        parentId: root.id,
+        projectId: g.projectId || undefined,
+      }));
     const verified = await client.getIssue(created.id);
     if (verified?.parentId !== root.id)
       return {

@@ -11,12 +11,12 @@ Update this block at every checkpoint.
 
 | Field | Value |
 |---|---|
-| Next task | T10 |
+| Next task | T11 |
 | Waiting for | Nothing. Next gate: G1, before T30 |
 | Working branch and worktree | `feat_studio_orchestration` in `../studio-orchestration` |
 | Last checkpoint commit | See `git log -1` |
 | Task in progress, and by whom | None |
-| Exact next step | T10: write the interrupted-release test in `src/logic/studio-request-run.test.js` |
+| Exact next step | T11: change `independentReviewPolicy` to one stage, tests first |
 
 ## 2. How to resume
 
@@ -115,7 +115,7 @@ Paths are relative to the repository root. "Logic" means `node --test src/logic/
 
 | ID | Status | Depends on | Work | Done when |
 |---|---|---|---|---|
-| T10 | todo | T00 | Make release resumable. If Delivery exists, verify it and complete the missing steps instead of returning early (`studio-request-run.js:246`). | A new test interrupts release after each create or assign call; a retry ends in one complete, assigned Delivery with no duplicates. Logic passes. |
+| T10 | done | T00 | Make release resumable. If Delivery exists, verify it and complete the missing steps instead of returning early (`studio-request-run.js:246`). | A new test interrupts release after each create or assign call; a retry ends in one complete, assigned Delivery with no duplicates. Logic passes. |
 | T11 | todo | T00 | One native stage: Code Reviewer. Update `independentReviewPolicy`, its type file, the release checks, `studio-workflow.md`, the authority matrix, and the tests that expect two. | The built policy has exactly one stage; no text claims two host-enforced stages. Logic passes. |
 | T12 | todo | T10, T11 | On release, create Implementation, Code review, QA and Delivery with markers and native blockers. Assign Implementation last. Reuse the create, verify, assign pattern of `runStudioRequest`. Without a QA role, omit QA. | Tests cover order, blockers, retry, missing QA role, and that the CEO is not woken first. Logic passes. |
 | T13 | todo | T12 | Rewrite the task texts (CW-02, CW-03). Implementation: commit locally and give the hash; push only if a remote exists. Review and QA: verdict first, and only the owner closes the task. Delivery: stays with the CEO; rework limit of 2. Final reviewer: check who wrote the verdicts, then `PATCH /api/issues/{id}` with only `status: "done"` and `comment`, then `paperclip_finish`. | Tests assert each rule, and that no text mentions `expectedStatusVersion` as a field to send. Logic passes. |
@@ -165,3 +165,4 @@ Add one line per finished task: date, task, agent, commit, command, result.
 |---|---|---|---|---|
 | 2026-12-27 | Planning | Claude Code | None | Baseline `3f79d95`: typecheck 0; vitest 474 pass; logic 311 pass; findings F1 to F10 |
 | 2026-12-27 | T00 | Claude Code | This commit | `pnpm typecheck` 0; `pnpm test` 38 files, 474 pass; `pnpm test:logic` 311 pass |
+| 2026-12-27 | T10 | Claude Code | `git log --grep=T10` | Four interruption tests; two failed before the fix. Logic: 50 pass |

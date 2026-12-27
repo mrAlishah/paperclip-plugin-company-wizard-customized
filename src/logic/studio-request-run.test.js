@@ -198,6 +198,32 @@ describe('releaseStudioDelivery', () => {
     assert.equal([...client.issues.values()].filter((i) => i.title === 'Delivery').length, 1);
   });
 
+  /** Make the nth call of a client method fail, before or after it took effect. */
+  function failOnce(client, method, nth, { afterEffect }) {
+    const real = client[method].bind(client);
+    let n = 0;
+    client[method] = async (...args) => {
+      n += 1;
+      if (n !== nth) return real(...args);
+      if (afterEffect) await real(...args);
+      throw new Error('network timeout');
+    };
+  }
+
+  for (const method of ['createIssue', 'updateIssue'])
+    for (const afterEffect of [true, false])
+      it(`resumes a release interrupted at ${method} (${afterEffect ? 'after' : 'before'} it took effect)`, async () => {
+        const { client, root } = await approvedRequest();
+        failOnce(client, method, 1, { afterEffect });
+        const release = () =>
+          releaseStudioDelivery(client, 'co', { requestIdentifier: root.identifier });
+        assert.match((await release()).error, /network timeout/);
+        assert.equal((await release()).error, undefined);
+        const deliveries = [...client.issues.values()].filter((i) => i.title === 'Delivery');
+        assert.equal(deliveries.length, 1);
+        assert.equal(deliveries[0].assigneeAgentId, 'ceo-1');
+      });
+
   it('refuses while Gate 2 has no recorded approval', async () => {
     const { client, root } = await approvedRequest(({ gate2 }) => {
       gate2.status = 'in_review';
