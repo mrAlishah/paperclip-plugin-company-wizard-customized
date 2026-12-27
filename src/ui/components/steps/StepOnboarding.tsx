@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useWizardDispatch } from '../../context/WizardContext';
 import { useWizardAction as usePluginAction } from '../../use-wizard-action';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../ui/card';
+import { Card, CardTitle, CardDescription } from '../ui/card';
 import { Building2, Sparkles, RefreshCw, ExternalLink, Rocket } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
@@ -36,6 +36,7 @@ async function upgradeInstalledPlugin(pluginId: string, version: string): Promis
   return response.json();
 }
 
+// Paperclip does not load this plugin's CSS file: use only classes the host has too.
 function PathCard({
   icon: Icon,
   title,
@@ -55,30 +56,27 @@ function PathCard({
         'cursor-pointer transition-all duration-200',
         'hover:border-foreground/20 hover:shadow-md',
         'active:scale-[0.98]',
+        'flex flex-col gap-4 p-6 lg:flex-row lg:items-center',
       )}
       onClick={onClick}
     >
-      <CardHeader>
-        <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-lg bg-secondary flex items-center justify-center">
-            <Icon className="h-5 w-5" />
-          </div>
-          <div>
-            <CardTitle className="text-base">{title}</CardTitle>
-            <CardDescription>{description}</CardDescription>
-          </div>
+      <div className="flex items-center gap-3 lg:w-80 lg:shrink-0">
+        <div className="h-10 w-10 shrink-0 rounded-lg bg-secondary flex items-center justify-center">
+          <Icon className="h-5 w-5" />
         </div>
-      </CardHeader>
-      <CardContent>
-        <ul className="space-y-1.5">
-          {details.map((d, i) => (
-            <li key={i} className="text-sm text-muted-foreground flex items-baseline gap-2">
-              <span className="text-foreground/40 shrink-0">-</span>
-              {d}
-            </li>
-          ))}
-        </ul>
-      </CardContent>
+        <div>
+          <CardTitle className="text-base">{title}</CardTitle>
+          <CardDescription>{description}</CardDescription>
+        </div>
+      </div>
+      <ul className="grid min-w-0 flex-1 gap-x-6 gap-y-1.5 xl:grid-cols-2">
+        {details.map((d, i) => (
+          <li key={i} className="text-sm text-muted-foreground flex items-baseline gap-2">
+            <span className="text-foreground/40 shrink-0">-</span>
+            {d}
+          </li>
+        ))}
+      </ul>
     </Card>
   );
 }
@@ -176,7 +174,7 @@ export function StepOnboarding() {
         </p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4">
         <PathCard
           icon={Building2}
           title="Setup my own org"

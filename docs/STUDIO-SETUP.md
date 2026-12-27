@@ -41,7 +41,8 @@ cd ~/paperclip && npx paperclipai plugin install --local ~/plugins/company-wizar
 1. Create an empty company in Paperclip and turn on board approval for new agents in its settings. Without it the wizard refuses the Studio preset, because each new agent would call its model at once.
 2. Open Company Wizard, choose **Update existing company**, that company, and the **studio** preset.
 3. Expect 13 agents in `pending_approval` and 0 runs.
-4. Sign in to your provider (Codex or Claude Code) in Paperclip, then choose the connection and model of each agent before you approve its hire. An approval can call the model once.
+4. Connect Claude and OpenAI in Paperclip as personal accounts ("Just me") with agent access on. The template already sets each agent's model and tells it to use your default account; see [Standard agent settings](STUDIO-OPERATIONS.md#standard-agent-settings-template-040).
+5. Set a company run limit, then approve only the hires you need. An approval can call the model once.
 
 ## What GitHub does not carry
 

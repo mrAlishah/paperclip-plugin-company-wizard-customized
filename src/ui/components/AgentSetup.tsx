@@ -18,10 +18,12 @@ const ADAPTERS = [
 export function AgentSetupFields({
   value,
   existingCompany,
+  presetSetsAgents = false,
   onChange,
 }: {
   value: CeoAdapter;
   existingCompany: boolean;
+  presetSetsAgents?: boolean;
   onChange: (adapter: Partial<CeoAdapter>) => void;
 }) {
   return (
@@ -32,6 +34,12 @@ export function AgentSetupFields({
           Team settings for new agents. Model: {value.model.trim() || 'Adapter default'}.
         </p>
       </div>
+      {presetSetsAgents && (
+        <p className="text-sm text-muted-foreground">
+          This preset sets the adapter and model of each role. They apply while the adapter is Codex
+          and the model is blank; any other choice here applies to the whole team instead.
+        </p>
+      )}
       {existingCompany && (
         <div className="space-y-2">
           <p className="text-sm text-muted-foreground">
@@ -90,10 +98,12 @@ export function AgentSetupFields({
 export function AgentSetup() {
   const state = useWizard();
   const dispatch = useWizardDispatch();
+  const preset = state.presets.find((p) => p.name === state.presetName);
   return (
     <AgentSetupFields
       value={state.ceoAdapter}
       existingCompany={state.path === 'update' || Boolean(state.existingCompanyId.trim())}
+      presetSetsAgents={Boolean(preset?.provisioning?.agents?.roles)}
       onChange={(adapter) => dispatch({ type: 'SET_CEO_ADAPTER', adapter })}
     />
   );

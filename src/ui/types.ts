@@ -5,6 +5,7 @@ export interface PresetData {
   modules?: string[];
   roles?: string[];
   constraints?: string[];
+  provisioning?: { agents?: { defaults?: object; roles?: Record<string, object> } };
 }
 
 export interface ModuleData {

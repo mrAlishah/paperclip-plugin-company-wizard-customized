@@ -64,7 +64,7 @@ async function assembleStudio(extra: { skipModuleIssues?: boolean } = {}) {
 
 describe('studio preset', () => {
   it('declares the studio version and the idle posture', () => {
-    expect(studio.version).toBe('0.3.0');
+    expect(studio.version).toBe('0.4.0');
     expect(resolveProvisioningDefaults(studio)).toMatchObject({
       idle: true,
       routineStatus: 'paused',

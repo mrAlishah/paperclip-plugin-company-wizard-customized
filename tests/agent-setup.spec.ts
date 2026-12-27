@@ -37,10 +37,7 @@ describe('agent setup defaults', () => {
     expect(model.props.list).toBeUndefined();
     model.props.onChange({ target: { value: 'operator/custom-model' } });
     model.props.onChange({ target: { value: '' } });
-    expect(changes).toEqual([
-      { model: 'operator/custom-model' },
-      { model: '' },
-    ]);
+    expect(changes).toEqual([{ model: 'operator/custom-model' }, { model: '' }]);
     const html = renderToStaticMarkup(tree);
     expect(html).toContain('Existing agents keep their adapter, model, and runtime settings');
     expect(html).not.toContain('Apply wizard settings to existing agents');
@@ -52,6 +49,15 @@ describe('agent setup defaults', () => {
     expect(readFileSync('src/ui/context/WizardContext.tsx', 'utf8')).toContain(
       'ceoAdapter: { ...state.ceoAdapter, ...action.adapter }',
     );
+  });
+  it('explains preset agent settings only for a preset that has them', () => {
+    const value = { type: 'codex_local', model: '', cwd: '', updateExistingAgents: false };
+    const render = (presetSetsAgents: boolean) =>
+      renderToStaticMarkup(
+        AgentSetupFields({ value, existingCompany: false, presetSetsAgents, onChange: () => {} }),
+      );
+    expect(render(true)).toContain('This preset sets the adapter and model of each role');
+    expect(render(false)).not.toContain('This preset sets');
   });
   it('has no model suggestions or stale per-agent override promise in shared UI sources', () => {
     for (const path of [

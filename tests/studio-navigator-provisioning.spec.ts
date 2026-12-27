@@ -28,7 +28,8 @@ function stubHost(agents: any[] = []) {
       const path = url.pathname;
       calls.push({ method, path, body });
       if (path === '/api/companies' && method === 'GET') return json([]);
-      if (path === '/api/companies' && method === 'POST') return json({ id: 'new-co', name: body.name });
+      if (path === '/api/companies' && method === 'POST')
+        return json({ id: 'new-co', name: body.name });
       if (path === '/api/companies/existing')
         return json({ id: 'existing', name: 'Existing', requireBoardApprovalForNewAgents: true });
       if (path === '/api/companies/new-co' && method === 'GET')
@@ -36,7 +37,10 @@ function stubHost(agents: any[] = []) {
       if (path.endsWith('/settings/experimental')) return json({ enableIsolatedWorkspaces: false });
       if (path.endsWith('/agents') && method === 'GET') return json(agents);
       if (path.endsWith('/agent-hires') && method === 'POST')
-        return json({ agent: { id: `agent-${body.metadata?.templateRole ?? ++n}`, status: 'idle' } }, 201);
+        return json(
+          { agent: { id: `agent-${body.metadata?.templateRole ?? ++n}`, status: 'idle' } },
+          201,
+        );
       if (path.endsWith('/routines') && method === 'GET') return json([...routines.values()]);
       if (path.endsWith('/routines') && method === 'POST') {
         const id = `routine-${routines.size + 1}`;
@@ -45,7 +49,12 @@ function stubHost(agents: any[] = []) {
       }
       if (path.endsWith('/issues') && method === 'POST') {
         const id = `issue-${issues.size + 1}`;
-        issues.set(id, { id, companyId: 'new-co', ...body, assigneeAgentId: body.assigneeAgentId ?? null });
+        issues.set(id, {
+          id,
+          companyId: 'new-co',
+          ...body,
+          assigneeAgentId: body.assigneeAgentId ?? null,
+        });
         return json({ id, identifier: `PAP-${issues.size}` }, 201);
       }
       const issueMatch = path.match(/^\/api\/issues\/([^/]+)$/);
@@ -64,7 +73,12 @@ function stubHost(agents: any[] = []) {
         return doc ? json(doc) : json({ error: 'not found' }, 404);
       }
       if (/\/api\/agents\/[^/]+$/.test(path) && method === 'GET')
-        return json({ id: path.split('/').pop(), companyId: 'new-co', role: 'ceo', status: 'idle' });
+        return json({
+          id: path.split('/').pop(),
+          companyId: 'new-co',
+          role: 'ceo',
+          status: 'idle',
+        });
       if (/\/issues\/[^/]+\/watchdog$/.test(path) && method === 'GET') return json(null);
       if (/\/(projects|skills|plugins)$/.test(path) && method === 'GET') return json([]);
       if (path.endsWith('/skills') && method === 'POST')
@@ -163,8 +177,8 @@ describe('Studio Navigator provisioning and identity', () => {
       expect(nav[0].body.adapterConfig.dangerouslyBypassApprovalsAndSandbox).toBeFalsy();
       const qa = hires(host.calls).find((c) => c.body.metadata?.templateRole === 'product-owner');
       expect(qa?.body.reportsTo).toBe('agent-ceo');
-      expect(qa?.body.adapterConfig.timeoutSec).toBeUndefined();
-      expect(qa?.body).not.toHaveProperty('permissions');
+      expect(qa?.body.adapterConfig.timeoutSec).toBe(600);
+      expect(qa?.body.permissions).toEqual({ canCreateAgents: false, canCreateSkills: false });
       expect(wakes(host.calls)).toEqual([]);
     } finally {
       await rm(dir, { recursive: true, force: true });
@@ -219,7 +233,14 @@ describe('Studio Navigator provisioning and identity', () => {
     const patches = patchesTo(host.calls, 'manual-1');
     expect(patches.some((p) => p.body.metadata?.templateRole === 'studio-navigator')).toBe(true);
     for (const patch of patches) {
-      for (const key of ['adapterConfig', 'runtimeConfig', 'permissions', 'reportsTo', 'name', 'adapterType'])
+      for (const key of [
+        'adapterConfig',
+        'runtimeConfig',
+        'permissions',
+        'reportsTo',
+        'name',
+        'adapterType',
+      ])
         expect(patch.body).not.toHaveProperty(key);
     }
     expect(wakes(host.calls)).toEqual([]);
@@ -232,7 +253,9 @@ describe('Studio Navigator provisioning and identity', () => {
     expect(patchesTo(lookalikes.host.calls, 'u2')).toEqual([]);
     expect(JSON.stringify(lookalikes.result.warnings ?? [])).toMatch(/u1, u2/);
 
-    const marked = ['m1', 'm2'].map((id) => navAgent(id, { metadata: { templateRole: 'studio-navigator' } }));
+    const marked = ['m1', 'm2'].map((id) =>
+      navAgent(id, { metadata: { templateRole: 'studio-navigator' } }),
+    );
     const dupes = await provision([ceo, ...marked]);
     expect(navHires(dupes.host.calls)).toHaveLength(0);
     expect(patchesTo(dupes.host.calls, 'm1')).toEqual([]);

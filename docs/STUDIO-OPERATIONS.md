@@ -15,7 +15,8 @@ An optional specialist (`studio-navigator`) included in the studio preset. Ask i
 | Create agents / create skills | off | configured, offline-tested |
 | Run timeout | 600 s | configured, offline-tested |
 | Skills | none | offline-tested |
-| Model / effort / connection | not set by the template; you choose them (it inherits your native defaults) | by design |
+| Model / effort | not set by the template; it inherits the host's Codex default | by design |
+| Connection | your default OpenAI account in the company | configured, offline-tested |
 | Read-only | **instructions only** (GET calls, no secrets, no wakes). Not host-enforced | runtime-verified once in a prior session (non-mutating), not enforced |
 
 How: Agents > Studio Navigator > Chat. Resume it only for the question and pause it afterwards; one answer is about one run (~1-3 min).
@@ -26,6 +27,23 @@ Identity is the native `templateRole` marker, never a display name.
 - To adopt a hand-made Navigator explicitly, run the update with `adoptAgents: {"studio-navigator": "<agent id>"}`. It must be unmarked and have the Paperclip role `general`. Adoption only adds the marker; it never renames the agent or changes its model, effort, connection, runtime or permissions. Instructions are then synced like any managed agent (a pending hire keeps its submitted configuration).
 
 New computer: see [STUDIO-SETUP.md](STUDIO-SETUP.md).
+
+## Standard agent settings (template 0.4.0)
+Set in `templates/presets/studio/preset.meta.json` -> `provisioning.agents`. They apply to new hires only; existing and pending agents keep their settings.
+
+| Agents | Runs on | Timeout |
+|---|---|---|
+| CEO, CTO, Code Reviewer | Claude Sonnet 5.6 | 600 s |
+| Technical Writer | Claude Haiku 5.5 | 600 s |
+| Software Engineer, QA, DevOps | Codex, host default model | 900 s |
+| All others | Codex, host default model | 600 s |
+
+- **Creating agents:** off for everyone except the CEO. Paperclip ignores this setting in a CEO hire and refuses permission changes before approval, so turn it off yourself on the CEO's page after you approve the CEO.
+- **Creating skills:** stored as off, but this Paperclip version still gives every approved agent its default `skills:create` access. Remove that access on the agent if you need a hard stop.
+- **Connection:** every agent uses the default account of the person responsible for the run. Connect Claude and OpenAI once per company as a **personal** account ("Just me") and keep agent access on. A company-shared account is not used by this setting; select it on the agent instead. An agent approved before the account is connected stays paused without calling a model; connect the account, then choose **Retry now** on the agent.
+- **Override:** an adapter other than Codex, or a model, chosen in the wizard's Agent setup applies to the whole team and replaces the adapter and model above.
+- **Not set by the template:** the company run limit and the sign-ins.
+- **Where to run the wizard:** on the Paperclip computer at `http://localhost:3100`, or over HTTPS. Over plain HTTP on a network address the wizard refuses to use your login ("Browser authorization requires HTTPS (or loopback HTTP)"). The rest of Paperclip works at either address; each address needs its own sign-in.
 
 ### Installing a new plugin version and updating the company
 - Replacing the plugin files in place needs one Paperclip restart: npm packages carry a fixed file date, so Paperclip does not notice the new version before that.

@@ -1,6 +1,6 @@
 {
   "name": "studio",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "AI-native product engineering studio. Idle until the operator submits a request; then research, product definition, design, architecture and governed delivery proceed through two operator gates.",
   "constraints": [
     "Idle by default: routines are created paused, no agent is assigned work and no timer runs until an explicit start or a Studio request.",
@@ -8,7 +8,26 @@
     "Gates are human-decided in this release. Delegated and automatic gate modes are restricted until an operator approves an authority matrix."
   ],
   "provisioning": {
-    "idleByDefault": true
+    "idleByDefault": true,
+    "agents": {
+      "defaults": {
+        "connection": "operator-default",
+        "timeoutSec": 600,
+        "permissions": {
+          "canCreateAgents": false,
+          "canCreateSkills": false
+        }
+      },
+      "roles": {
+        "ceo": { "adapter": "claude_local", "model": "claude-sonnet-5-6" },
+        "cto": { "adapter": "claude_local", "model": "claude-sonnet-5-6" },
+        "code-reviewer": { "adapter": "claude_local", "model": "claude-sonnet-5-6" },
+        "technical-writer": { "adapter": "claude_local", "model": "claude-haiku-5-5" },
+        "engineer": { "timeoutSec": 900 },
+        "qa": { "timeoutSec": 900 },
+        "devops": { "timeoutSec": 900 }
+      }
+    }
   },
   "modules": [
     "studio-workflow",

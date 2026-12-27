@@ -23,6 +23,7 @@ import { resolvePaperclipUrl } from './logic/paperclip-url.js';
 import { PaperclipClient } from './api/client.js';
 // @ts-ignore — plain JS module, bundled by esbuild
 import {
+  DEFAULT_CEO_ADAPTER_TYPE,
   buildCeoAdapterConfig,
   buildWorkerAdapterConfig,
   buildCeoAgentRuntimeConfig,
@@ -32,7 +33,12 @@ import {
 // @ts-ignore
 import { resolveProvisioningDefaults } from './logic/provisioning-defaults.js';
 // @ts-ignore — plain JS module, bundled by esbuild
-import { resolveRoleProvisioning } from './logic/role-provisioning.js';
+import {
+  resolveHireAdapter,
+  resolveHireConnection,
+  resolvePresetAgentSettings,
+  resolveRoleProvisioning,
+} from './logic/role-provisioning.js';
 // @ts-ignore — plain JS module, bundled by esbuild
 import { isPendingConfigFrozenError } from './logic/pending-hire.js';
 // @ts-ignore — plain JS module, bundled by esbuild
@@ -3149,7 +3155,15 @@ const plugin = definePlugin({
 
           // Step 6: Resolve or create CEO agent
           const userCeoAdapter = (params.ceoAdapter as any) || {};
-          const adapterType = normalizeCeoAdapterType(userCeoAdapter);
+          // A preset may set adapter, model, timeout, permissions and connection per role.
+          const ceoSettings = resolvePresetAgentSettings(selectedPreset, 'ceo');
+          const ceoAdapterChoice = resolveHireAdapter(
+            userCeoAdapter,
+            ceoSettings,
+            DEFAULT_CEO_ADAPTER_TYPE,
+          );
+          const adapterType = normalizeCeoAdapterType(ceoAdapterChoice);
+          const ceoConnection = resolveHireConnection(ceoSettings, adapterType);
           // Legacy bulk-overwrite request: existing agents keep their native adapter,
           // model, effort and runtime settings. Only the operator changes those.
           if (userCeoAdapter.updateExistingAgents === true) {
@@ -3171,12 +3185,17 @@ const plugin = definePlugin({
             templateRole: 'ceo',
             ...(ceoDescription ? { description: ceoDescription } : {}),
           };
-          const ceoRuntimeConfig = buildCeoAgentRuntimeConfig({
-            heartbeatEnabled: provisioning.ceoHeartbeatEnabled,
-          });
+          const ceoHire = resolveRoleProvisioning(ceoTemplate, null, ceoSettings);
+          const ceoRuntimeConfig = {
+            ...buildCeoAgentRuntimeConfig({
+              heartbeatEnabled: provisioning.ceoHeartbeatEnabled,
+            }),
+            ...(ceoConnection ? { aiConnection: ceoConnection } : {}),
+          };
+          const ceoPermissions = { canCreateAgents: true, ...ceoHire.permissions };
 
           const adapterConfig: Record<string, unknown> = buildCeoAdapterConfig({
-            userCeoAdapter,
+            userCeoAdapter: ceoAdapterChoice,
             companyDir,
             roleAdapterOverrides: assembleResult.roleAdapterOverrides?.get('ceo') ?? {},
             permissionBypass: provisioning.permissionBypass,
@@ -3187,6 +3206,9 @@ const plugin = definePlugin({
           adapterConfig.instructionsBundleMode = 'external';
           adapterConfig.instructionsRootPath = ceoInstructionsDir;
           adapterConfig.instructionsEntryFile = ceoEntryFile;
+          if (ceoHire.timeoutSec !== undefined && adapterConfig.timeoutSec === undefined) {
+            adapterConfig.timeoutSec = ceoHire.timeoutSec;
+          }
           let reusedCeo = false;
           let ceoPendingApproval = false;
 
@@ -3262,7 +3284,7 @@ const plugin = definePlugin({
                 adapterConfig,
                 desiredSkills: desiredSkillsForRole('ceo'),
                 runtimeConfig: ceoRuntimeConfig,
-                permissions: { canCreateAgents: true },
+                permissions: ceoPermissions,
                 ...(boardOperationsIssue?.id ? { sourceIssueId: boardOperationsIssue.id } : {}),
               });
               ceoAgentId = ceoAgent.id;
@@ -3282,7 +3304,7 @@ const plugin = definePlugin({
               adapterConfig,
               desiredSkills: desiredSkillsForRole('ceo'),
               runtimeConfig: ceoRuntimeConfig,
-              permissions: { canCreateAgents: true },
+              permissions: ceoPermissions,
               ...(boardOperationsIssue?.id ? { sourceIssueId: boardOperationsIssue.id } : {}),
             });
             ceoAgentId = ceoAgent.id;
@@ -3369,9 +3391,20 @@ const plugin = definePlugin({
             // assignment and their routines drive scheduled work. Enabling always-on
             // heartbeats for the whole team at once overloaded the server with
             // concurrent/queued runs.
-            const roleRuntimeConfig = buildWorkerAgentRuntimeConfig();
-            const roleAdapterConfig: Record<string, unknown> = buildWorkerAdapterConfig({
+            const roleSettings = resolvePresetAgentSettings(selectedPreset, roleName);
+            const roleAdapterChoice = resolveHireAdapter(
               userCeoAdapter,
+              roleSettings,
+              DEFAULT_CEO_ADAPTER_TYPE,
+            );
+            const roleAdapterType = normalizeCeoAdapterType(roleAdapterChoice);
+            const roleConnection = resolveHireConnection(roleSettings, roleAdapterType);
+            const roleRuntimeConfig = {
+              ...buildWorkerAgentRuntimeConfig(),
+              ...(roleConnection ? { aiConnection: roleConnection } : {}),
+            };
+            const roleAdapterConfig: Record<string, unknown> = buildWorkerAdapterConfig({
+              userCeoAdapter: roleAdapterChoice,
               companyDir,
               roleAdapterOverrides: assembleResult.roleAdapterOverrides?.get(roleName) ?? {},
               permissionBypass: provisioning.permissionBypass,
@@ -3383,7 +3416,7 @@ const plugin = definePlugin({
             roleAdapterConfig.instructionsRootPath = roleInstructionsDir;
             roleAdapterConfig.instructionsEntryFile = 'AGENTS.md';
             // Optional role hints (new hires only): no manager, permissions, run timeout.
-            const roleHire = resolveRoleProvisioning(roleTemplate, ceoAgentId);
+            const roleHire = resolveRoleProvisioning(roleTemplate, ceoAgentId, roleSettings);
             if (roleHire.timeoutSec !== undefined && roleAdapterConfig.timeoutSec === undefined) {
               roleAdapterConfig.timeoutSec = roleHire.timeoutSec;
             }
@@ -3415,7 +3448,7 @@ const plugin = definePlugin({
             if (existingAgent?.id) {
               try {
                 if (
-                  existingAgent.adapterType === adapterType &&
+                  existingAgent.adapterType === roleAdapterType &&
                   roleAdapterConfig.engine === undefined &&
                   ['cli', 'acp', 'auto'].includes(existingAgent.adapterConfig?.engine)
                 ) {
@@ -3458,7 +3491,7 @@ const plugin = definePlugin({
               metadata: roleMetadata,
               reportsTo: roleHire.reportsTo,
               ...(roleHire.permissions ? { permissions: roleHire.permissions } : {}),
-              adapterType,
+              adapterType: roleAdapterType,
               adapterConfig: roleAdapterConfig,
               desiredSkills: desiredSkillsForRole(roleName),
               runtimeConfig: roleRuntimeConfig,

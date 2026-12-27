@@ -4,7 +4,18 @@ Fork-specific changes. Upstream history stays in `CHANGELOG.md`.
 
 ## [Unreleased]
 
+## [0.9.8] - 2026-12-27
+
+### Changed
+
+- **Start page** — the four choices are full-width rows on a wider page, with the title on the left and the details on the right, so their text wraps less.
+
+## [0.9.7] - 2026-12-27
+
 ### Added
+
+- **Standard agent settings in a preset** — `provisioning.agents` in `preset.meta.json` sets adapter, model, run timeout, permissions and connection for the team and per role. New hires only; a team adapter or model chosen in the wizard wins; other presets are unchanged.
+- **Studio template 0.4.0** — CEO, CTO and Code Reviewer on Claude Sonnet 5.6, Technical Writer on Claude Haiku 5.5, everyone else on the host's Codex default; timeout 600 s (Software Engineer, QA and DevOps 900 s); creating agents and skills set to off (the CEO needs one manual step after approval, see `docs/STUDIO-OPERATIONS.md`); each agent uses the operator's default account (no account or key in the template).
 
 - **Setup guide** — `docs/STUDIO-SETUP.md`: install Paperclip, this plugin and the Studio company on a new Linux computer.
 

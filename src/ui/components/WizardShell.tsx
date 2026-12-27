@@ -21,6 +21,7 @@ import { StepPreview } from './steps/StepPreview';
 import { StepExistingCompany } from './steps/StepExistingCompany';
 import { StepDone } from './steps/StepDone';
 import { Button } from './ui/button';
+import { cn } from '../lib/utils';
 
 const STEP_COMPONENTS = {
   onboarding: StepOnboarding,
@@ -178,7 +179,7 @@ export function WizardShell() {
 
       {/* Content */}
       <main className="flex-1 flex items-start justify-center p-6">
-        <div className="w-full max-w-2xl">
+        <div className={cn('w-full', state.step === 'onboarding' ? 'max-w-6xl' : 'max-w-2xl')}>
           <StepComponent />
         </div>
       </main>
