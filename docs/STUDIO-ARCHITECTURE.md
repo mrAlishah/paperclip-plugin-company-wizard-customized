@@ -66,7 +66,7 @@ Tree: `Request → Discovery → Gate 1 → Prototype → Gate 2`, with Gate 1 a
 
 ### 3.3 Delivery release
 
-`releaseStudioDelivery` resolves the request by identifier, reads the `studio-request` document, finds Gate 2 and requires: status `done`, `executionState.status = completed`, `lastDecisionOutcome = approved`, the sole approval participant equals the recorded operator, and the approval stage id is in `completedStageIds`. It then requires an eligible CEO and Code Reviewer, creates Delivery, verifies its parent, and assigns the CEO. It is idempotent.
+`releaseStudioDelivery` resolves the request by identifier, reads the `studio-request` document, finds Gate 2 and requires: status `done`, `executionState.status = completed`, `lastDecisionOutcome = approved`, the sole approval participant equals the recorded operator, and the approval stage id is in `completedStageIds`. It then requires an eligible CEO, Software Engineer and Code Reviewer (and QA Engineer when provisioned), creates the tasks of `buildDeliveryPlan` unassigned, reads back parents, blockers and the single review stage, and assigns them with Implementation last. An assigned Implementation means the release finished; anything less is completed by the next call.
 
 ### 3.4 Actions
 

@@ -10,8 +10,9 @@ Use when an issue in a Studio request tree is assigned to you.
 
 Never:
 
-- edit a gate issue, an `executionPolicy` or any `blockedByIssueIds`;
-- create production-code issues outside the Delivery subtree or before Gate 2 is approved;
+- edit a gate issue or an `executionPolicy`;
+- change a blocker you did not create (see Blockers);
+- create production-code issues before Gate 2 is approved, or later than that outside the rework step of Delivery;
 - start research or work the request did not ask for;
 - merge or deploy;
 - approve your own gate or treat a brief as approval.
@@ -20,7 +21,9 @@ If anything blocks you, comment the exact blocker and escalate to the operator.
 
 ## Process reference (self-contained; this skill travels with exports, company documents do not)
 
-Request tree: Request (root) → Discovery → Gate 1 (when it applies) → Prototype → Gate 2 (build scope). A gate is an issue with a native approval stage that only the operator can approve. Delivery does not exist until the operator approves Gate 2 and releases delivery; never create Delivery or production-code work yourself.
+Request tree: Request (root) → Discovery → Gate 1 (when it applies) → Prototype → Gate 2 (build scope). A gate is an issue with a native approval stage that only the operator can approve. Delivery does not exist until the operator approves Gate 2 and releases delivery. The release creates the delivery tasks with their owners and blockers: Implementation → Code review and QA → Delivery. Never create them yourself.
+
+Blockers: Never change a blocker you did not create. On tasks you create, use `blockedByIssueIds` so each owner starts when its input is ready. The one addition allowed on an existing task: the owner of Delivery adds the new review and QA tasks of a rework round as blockers of Delivery.
 
 Workflows: A new idea (Gate 1 applies by default); B existing repository and C existing source (work in the project named by the request; Gate 1 does not apply by default).
 
@@ -38,6 +41,6 @@ Gate brief: write what is proposed, evidence as links, alternatives, risks, open
 
 ## Delegation (all depths)
 - Name the specialists the work needs from the Responsibilities table in `studio-workflow.md`. Do their work yourself only for coordination, never for a mandatory or needed specialist role.
-- Create the tasks up front with native dependencies (`blockedByIssueIds`) so each owner starts when its blockers are done: technical assessment, implementation, then review and QA (both blocked by implementation).
-- Review tasks go to the Code Reviewer and QA tasks to the QA Engineer, never to the implementer. Close a review or QA task when its verdict is posted.
+- In Discovery, delegate the technical assessment and the acceptance criteria before the gate, so Implementation starts from an approved plan.
+- Review tasks go to the Code Reviewer and QA tasks to the QA Engineer, never to the implementer. Only the owner closes a review or QA task.
 - If a needed specialist is paused or not approved, post one comment asking the operator and stop.

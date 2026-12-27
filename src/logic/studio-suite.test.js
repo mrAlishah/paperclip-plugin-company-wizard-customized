@@ -73,6 +73,18 @@ describe('Studio preset: Navigator and skill-size compatibility (offline)', () =
     assert.ok(!agents.includes('Read: `../../docs/studio-workflow.md`'));
   });
 
+  it('tells agents one consistent story about blockers and the delivery tasks', async () => {
+    const { result } = await assembleStudio(outputDir);
+    const skill = result.companySkills.find((s) => s.slug === 'studio-request-triage').markdown;
+    const doc = await readFile(join(result.companyDir, 'docs', 'studio-workflow.md'), 'utf8');
+    for (const text of [skill, doc]) {
+      assert.doesNotMatch(text, /any `blockedByIssueIds`/);
+      assert.doesNotMatch(text, /Create the tasks up front/);
+      assert.match(text, /Never change a blocker you did not create/);
+      assert.match(text, /Implementation → Code review and QA → Delivery/);
+    }
+  });
+
   it('keeps every agent under the skill budget and the CEO free of fallback skills', async () => {
     const { result } = await assembleStudio(outputDir);
     for (const [role, slugs] of result.roleSkillSlugs) {

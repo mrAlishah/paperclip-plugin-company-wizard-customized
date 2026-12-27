@@ -29,7 +29,11 @@ Identity is the native `templateRole` marker, never a display name.
 Native import keeps the Navigator's missing manager, timeout and heartbeat settings but **resets agent and skill creation permissions to on** (candidate finding A). After an import, open Agents > Studio Navigator > Permissions / Trust and switch off "Can create new agents" and "Can create/import skills". Imported agents arrive paused; nothing runs until you resume one.
 
 ### Independent review on Delivery
-Releasing Delivery sets a native review stage whose only participant is the Code Reviewer; Paperclip excludes the executor. It is read back, and if it is not persisted nothing starts. It governs completing the Delivery issue only. Review issues the CEO creates for individual changes remain covered by the hand-off rules (instructions), so keep verifying their assignees.
+*Release delivery* creates four tasks with native blockers: Implementation (Software Engineer) → Code review (Code Reviewer) and QA verification (QA Engineer) → Delivery (CEO). Everything is read back first; if a blocker or the review stage is missing, nothing starts. If a release is interrupted, release the same request again: it completes the same tasks and creates no duplicates. The Software Engineer, Code Reviewer, CEO and, when provisioned, the QA Engineer must be available.
+
+Delivery has **one** native review stage, for the Code Reviewer. Paperclip's native Runner can record approval of the final stage only, so the second (QA) stage of Suite 0.9.4 and 0.9.5 left Delivery stuck. QA is now a task that blocks Delivery. The trade-off: an agent with edit rights could remove that blocker, so the final reviewer confirms who wrote the verdicts, and you can check it too. If the final reviewer rejects, the native Runner cannot send the task back; it reports a blocker and you decide.
+
+A Delivery released by 0.9.5 or earlier is left as it is. If it is waiting on two review stages, close it yourself after checking the evidence.
 
 ## Skill budget per agent
 Each assigned skill adds roughly 170 bytes to a launch argument the runner caps at 4096 bytes (PC-06 in the canonical platform findings register). The Suite therefore:
@@ -38,7 +42,7 @@ Each assigned skill adds roughly 170 bytes to a launch argument the runner caps 
 - trade-off: if a primary role's hire is still pending, nobody covers its capability until you approve it. Approve the specialists a request needs, or remove the flag from the module to restore the old safety-net behaviour (then re-check the budget).
 
 ## Delivery hand-off rules
-The Delivery issue now names the independent Code Reviewer and states: reviews and re-reviews go to that agent, never to the author; no reassigning back to the implementer; one active task at a time; no tasks for paused or unapproved agents; label test evidence as real browser or DOM simulation; when blocked, comment once and stop. These are agent instructions except for the native review stage on the Delivery issue itself. In one demo the CEO broke an equivalent rule for a child issue, so verify assignees yourself before resuming agents.
+Each delivery task carries its own rules. Implementation ends with a local commit and its hash. Code review and QA give `VERDICT: PASS` or `VERDICT: FAIL` and only their owner closes them. Delivery stays with the CEO, who counts only verdicts written by those agents and starts at most two rework rounds before asking you. No tasks for paused or unapproved agents; test evidence is labelled real browser or DOM simulation; when blocked, comment once and stop. These are agent instructions; the host enforces the blockers and the final review stage. In one demo the CEO broke an equivalent rule for a child issue, so verify assignees yourself before resuming agents.
 
 ## Operating procedure (carry into every project)
 1. Everything stays paused except the one agent you need; confirm the status reads `paused`, not `pausing`.

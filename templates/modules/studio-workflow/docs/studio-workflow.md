@@ -10,10 +10,16 @@ Request                      (root, unassigned; document `studio-request` holds 
 ├─ Gate 1 — Product direction     blocked by Discovery        (only when Gate 1 applies)
 ├─ Prototype                 CEO    blocked by Gate 1          (only when Gate 1 applies)
 ├─ Gate 2 — Build authorization   blocked by Prototype/Discovery   (scope: build)
-└─ Delivery                  CEO    blocked by Gate 2          (scope: build)
+└─ created when the operator releases delivery after Gate 2:  (scope: build)
+   ├─ Implementation         Engineer
+   ├─ Code review            Code Reviewer   blocked by Implementation
+   ├─ QA verification        QA Engineer     blocked by Implementation
+   └─ Delivery               CEO    blocked by Code review and QA; final review stage by the Code Reviewer
 ```
 
-A gate is an issue with a native approval stage. Only the named approver can approve it; the runtime rejects anyone else. Work behind a gate is blocked until the gate is approved. Never edit a gate issue, its `executionPolicy` or any `blockedByIssueIds` link. Never create production-code work outside the Delivery subtree.
+Delivery order: Implementation → Code review and QA → Delivery. Code review and QA each end with `VERDICT: PASS` or `VERDICT: FAIL`, written and closed by their owner. On a FAIL the CEO creates a fix task and new review tasks, at most two rounds, then asks the operator.
+
+A gate is an issue with a native approval stage. Only the named approver can approve it; the runtime rejects anyone else. Work behind a gate is blocked until the gate is approved. Never edit a gate issue or its `executionPolicy`. Never change a blocker you did not create; only the owner of Delivery may add the new review tasks of a rework round to it. Never create production-code work outside the delivery tasks and their rework.
 
 ## Workflows
 
@@ -37,10 +43,10 @@ The request selects `lean`, `standard` or `comprehensive`. Depth sets how much p
 
 | Responsibility | Kind | Enforced by |
 | --- | --- | --- |
-| Independent code review by a non-author | Mandatory at every depth | Native review stage on Delivery (host); review task assignment (instruction) |
+| Independent code review by a non-author | Mandatory at every depth | Code review task that blocks Delivery, and the final review stage on Delivery (host); who writes the verdict (instruction) |
 | QA verification with proportionate evidence (test output, edge cases, browser or non-browser stated) | Mandatory at every depth | QA task that blocks Delivery (host, until an agent edits the blocker) |
 | Gate 1 (workflow A) and Gate 2 (build) | Human approval | Native approval stages (host) |
-| CTO technical assessment before implementation | Conditional: when the work needs technical planning, an architecture decision or has meaningful technical risk (always for A and C; for B unless the change is trivially small) | Instruction |
+| CTO technical assessment, during Discovery | Conditional: when the work needs technical planning, an architecture decision or has meaningful technical risk (always for A and C; for B unless the change is trivially small) | Instruction |
 | Product Owner product definition and acceptance criteria | Conditional: when product decisions are needed (always for A) | Instruction |
 | Market and UX research | Optional: only when the request needs them; none by default in Lean | Instruction |
 
