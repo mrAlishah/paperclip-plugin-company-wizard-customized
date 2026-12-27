@@ -220,77 +220,118 @@ export function buildStudioRequestPlan(input, team) {
   return { issues, document: { key: STUDIO_REQUEST_DOCUMENT_KEY, title: 'Studio request', body } };
 }
 
-/**
- * Delivery description. The operating rules are instructions to agents, NOT host
- * enforcement: a demo showed a re-review assigned to the change's author, so the
- * independent reviewer is named explicitly and the hand-off rules are spelled out.
- */
-export function deliveryDescription(requestKey, reviewer, extra = {}) {
-  const { qa, cto, productOwner, workflow, depth } = extra;
-  const nm = (a, fallback) => (a?.id ? `${a.name || fallback} (agent ${a.id})` : `the ${fallback}`);
-  const who = nm(reviewer, 'Code Reviewer');
-  const lines = [
-    studioIssueMarker(requestKey, 'delivery'),
+const TASK_RULE = 'Where a skill says otherwise, this task text wins.';
+const BLOCKED_RULE =
+  'If you are blocked, post one comment saying what is needed and from whom, report this task as blocked and stop.';
+
+const implementationText = ({ cto, productOwner }) => {
+  const advisers = [
+    cto && `technical questions to ${cto}`,
+    productOwner && `product questions to ${productOwner}`,
+  ].filter(Boolean);
+  return [
+    'Gate 2 was approved by the operator. Implement the approved scope, and nothing beyond it. Read the request, the Discovery result and the Gate 2 brief first; they sit beside this task under the same request.',
     '',
-    'Gate 2 was approved by the operator. Decompose delivery. You coordinate; you do not replace a mandatory or needed specialist.',
+    '- Work in the project of this request and prove the change with tests.',
+    '- When it works, commit your work locally and check that `git status --short` shows nothing of yours left. The next agents see only what is committed.',
+    '- Post one comment with the commit hash, what changed, and the tests you ran with their results. Then report this task done.',
+    '- Push or open a pull request only if the project has a remote and its workflow asks for it. Do not merge or deploy.',
+    `- If the approved plan leaves a question open: ${advisers.length ? `send ${advisers.join(' and ')} in a new task for that agent, and report this task as blocked by it` : 'ask the operator in one comment and stop'}.`,
+    '- Do not add review stages to this task. Code review and QA are their own tasks and start when this one is done.',
+    '- Never change, close or reassign the Code review, QA or Delivery tasks. You wrote the change, so you cannot judge it.',
+    `- ${BLOCKED_RULE}`,
     '',
-    `Required (every depth${depth ? `, this request is ${depth}` : ''}), proportionate to the change:`,
-    `- Independent code review by ${who}. Native review stage on this issue (host-enforced for completing Delivery). Every review issue you create is assigned to that agent, never to the author.`,
-    qa
-      ? `- QA verification by ${nm(qa, 'QA Engineer')}. Create a QA task for that agent after implementation: test output, an edge-case table, and state whether browser testing was done.`
-      : '- QA: this company has no QA Engineer role (not provisioned). The reviewer records test evidence; state the kind of evidence and ask the operator for anything you cannot produce.',
-    '',
-    'Conditional:',
-    `- CTO${cto?.id ? ` (agent ${cto.id})` : ''}: create a technical assessment task BEFORE implementation when the work needs technical planning, an architecture decision or has meaningful technical risk (always for existing source code${workflow === 'new_idea' ? ' and new ideas' : ''}; for an existing repository unless the change is trivially small).`,
-    `- Product Owner${productOwner?.id ? ` (agent ${productOwner.id})` : ''}: involve when acceptance criteria or product decisions are needed (always for a new idea).`,
-    '- Market and UX research: only if the request needs them; none by default in Lean.',
-    '',
-    'Operating rules (agent instructions; only the native review stage above is host-enforced, the operator verifies the rest):',
-    '- Create the tasks up front with native dependencies (blockedByIssueIds) so each owner starts when its blockers are done: assessment, implementation, then review and QA (both blocked by implementation). Close each review or QA task (done) when its verdict is posted.',
-    '- Never reassign a task back to its implementer after review, and never review work you wrote.',
-    '- Do not create tasks for agents that are paused or not approved; ask the operator once and stop.',
-    '- State the kind of test evidence you produced (real browser, or DOM simulation). If no real-browser run is available, ask the operator for browser acceptance instead of claiming it.',
-    '- When blocked, post one comment saying what is needed and from whom, then stop.',
+    TASK_RULE,
   ];
-  return lines.join('\n');
-}
+};
+
+/** Shared by code review and QA: how a verdict is given and who may close the task. */
+const verdictRules = [
+  '- Check the commit named in the Implementation task. No commit is a FAIL. Do not change the code.',
+  '- Post one comment that starts with `VERDICT: PASS` or `VERDICT: FAIL`, followed by the evidence.',
+  '- Both verdicts complete this task: its goal is the verdict, not a fixed change. In your completion report mark that goal as met, and keep the findings in the comment instead of listing them as remaining work.',
+  '- Only you close this task. Do not reassign it, and do not create fix tasks; the owner of Delivery does that.',
+];
+
+const reviewText = () => [
+  'Review the finished implementation independently. You did not write it; if you did, say so and stop.',
+  '',
+  ...verdictRules,
+  '- Give each finding a file and line, what goes wrong and how serious it is. Run the tests yourself.',
+  '- Do not merge. Merging is an operator decision.',
+  `- ${BLOCKED_RULE}`,
+  '',
+  TASK_RULE,
+];
+
+const qaText = () => [
+  'Verify that the finished implementation meets the acceptance criteria of the request.',
+  '',
+  ...verdictRules,
+  '- Evidence, in proportion to the change: test output, an edge-case table, and the kind of testing (real browser, or DOM simulation, or not applicable). If the change needs a real browser and you have none, say so; never claim it.',
+  `- ${BLOCKED_RULE}`,
+  '',
+  TASK_RULE,
+];
+
+const deliveryText = ({ engineer, reviewer, qa }) => {
+  const again = qa ? `${reviewer} and one new QA task for ${qa}` : reviewer;
+  return [
+    'You own this task until it is done: never reassign it, and do not do the work of a specialist yourself. It reaches you when code review and QA are done.',
+    '',
+    '1. Read the verdicts. Count only:',
+    `   - a code review verdict written by ${reviewer};`,
+    qa
+      ? `   - a QA verdict written by ${qa}.`
+      : '   - this company has no QA Engineer role (not provisioned), so the code review must include the test evidence. Ask the operator for anything it cannot cover.',
+    '2. Any FAIL, a missing verdict, or no commit: create one fix task for ' +
+      `${engineer} with the findings, then one new review task for ${again}, blocked by the fix. Give them the same rules as the original tasks. Add the new review tasks as blockers of this task and report it as blocked by them.`,
+    '3. At most 2 rework rounds. After that ask the operator in one comment and stop.',
+    '4. All PASS: post a short summary with the commit hash, the verdicts and the kind of test evidence, then report this task done. Paperclip then asks the Code Reviewer for the final approval.',
+    '',
+    'Do not create tasks for agents that are paused or not approved; ask the operator once and stop.',
+    '',
+    `## Final approval, for ${reviewer}`,
+    '',
+    'This part is for you when Paperclip asks you to review this task. Confirm that the verdicts were written by the agents named above and that the commit has not changed since. Do not repeat the full review.',
+    '',
+    '- To approve, send `PATCH /api/issues/{id}` for this task with exactly `{"status":"done","comment":"<your decision and the evidence you checked>"}` and no other field. Then end your run with `paperclip_finish` if you have that tool.',
+    '- If you cannot approve, report the reason with `paperclip_block`. The native Runner cannot send a task back from this stage. Without that tool, request changes with status `in_progress` and a comment.',
+    '',
+    TASK_RULE,
+  ];
+};
 
 /**
  * Pure: the tasks of an approved build, in creation order. Paperclip runs them:
  * Implementation, then Code review and QA, then Delivery. The CEO owns Delivery
- * and is woken only when both verdicts are in.
+ * and is woken only when both verdicts are in. Only blockers, the final review
+ * stage and gate approvals are enforced by the host; the texts are instructions.
  */
-export function buildDeliveryPlan({
-  requestKey,
-  projectId,
-  ceo,
-  engineer,
-  reviewer,
-  qa,
-  ...advisers
-}) {
-  const spec = (key, title, owner, blockedByKeys, description, extra) => ({
+export function buildDeliveryPlan({ requestKey, projectId, ...agents }) {
+  const names = Object.fromEntries(
+    Object.entries(agents)
+      .filter(([, a]) => a?.id)
+      .map(([role, a]) => [role, `${a.name || role} (agent ${a.id})`]),
+  );
+  const spec = (key, title, owner, blockedByKeys, text, extra) => ({
     key,
     title,
-    description,
+    description: [studioIssueMarker(requestKey, key), '', ...text(names)].join('\n'),
     parentKey: 'request',
     assigneeAgentId: owner.id,
     blockedByKeys,
     projectId,
     ...extra,
   });
-  const marked = (key, text) => `${studioIssueMarker(requestKey, key)}\n\n${text}`;
+  const { ceo, engineer, reviewer, qa } = agents;
   return [
-    spec('implementation', 'Implementation', engineer, [], marked('implementation', '')),
-    spec('review', 'Code review', reviewer, ['implementation'], marked('review', '')),
-    ...(qa ? [spec('qa', 'QA verification', qa, ['implementation'], marked('qa', ''))] : []),
-    spec(
-      'delivery',
-      'Delivery',
-      ceo,
-      qa ? ['review', 'qa'] : ['review'],
-      deliveryDescription(requestKey, reviewer, { qa, ...advisers }),
-      { executionPolicy: independentReviewPolicy(reviewer.id), reviewerAgentId: reviewer.id },
-    ),
+    spec('implementation', 'Implementation', engineer, [], implementationText),
+    spec('review', 'Code review', reviewer, ['implementation'], reviewText),
+    ...(qa ? [spec('qa', 'QA verification', qa, ['implementation'], qaText)] : []),
+    spec('delivery', 'Delivery', ceo, qa ? ['review', 'qa'] : ['review'], deliveryText, {
+      executionPolicy: independentReviewPolicy(reviewer.id),
+      reviewerAgentId: reviewer.id,
+    }),
   ];
 }

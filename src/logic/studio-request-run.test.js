@@ -1,7 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { runStudioRequest, releaseStudioDelivery } from './studio-request-run.js';
-import { hasIndependentReviewStage, independentReviewPolicy } from './studio-request.js';
+import {
+  buildDeliveryPlan,
+  hasIndependentReviewStage,
+  independentReviewPolicy,
+} from './studio-request.js';
 
 const input = {
   title: 'Habit tracker',
@@ -335,19 +339,77 @@ describe('releaseStudioDelivery', () => {
   });
 });
 
-import { deliveryDescription } from './studio-request.js';
-describe('deliveryDescription', () => {
-  it('names the independent reviewer and states the hand-off rules', () => {
-    const text = deliveryDescription('req-12345678', { id: 'agent-9', name: 'Code Reviewer' });
-    assert.match(text, /studio-request:req-12345678:delivery/);
-    assert.match(text, /Code Reviewer \(agent agent-9\)/);
-    assert.match(text, /never to the author/);
-    assert.doesNotMatch(text, /two review stages|QA review stage/);
-    assert.match(text, /blockedByIssueIds/);
-    assert.match(text, /real browser, or DOM simulation/);
+describe('delivery task texts', () => {
+  const people = {
+    requestKey: 'req-12345678',
+    ceo: { id: 'ceo-1', name: 'CEO' },
+    engineer: { id: 'eng-1', name: 'Software Engineer' },
+    reviewer: { id: 'cr-1', name: 'Code Reviewer' },
+    qa: { id: 'qa-1', name: 'QA Engineer' },
+    cto: { id: 'cto-1', name: 'Chief Technology Officer' },
+    productOwner: { id: 'po-1', name: 'Product Owner' },
+  };
+  const texts = (over = {}) =>
+    Object.fromEntries(
+      buildDeliveryPlan({ ...people, ...over }).map((spec) => [spec.key, spec.description]),
+    );
+
+  it('Implementation ends with a local commit and leaves the other tasks alone', () => {
+    const { implementation } = texts();
+    assert.match(implementation, /commit your work locally/i);
+    assert.match(implementation, /commit hash/);
+    assert.match(implementation, /Push .* only if the project has a remote/);
+    assert.match(implementation, /Never change, close or reassign the Code review, QA/);
+    assert.match(implementation, /Do not add review stages/);
+    assert.match(implementation, /Chief Technology Officer \(agent cto-1\)/);
+    assert.match(implementation, /Product Owner \(agent po-1\)/);
   });
-  it('falls back to the role name when no reviewer id is known', () => {
-    assert.match(deliveryDescription('req-12345678', null), /the Code Reviewer\./);
+
+  it('a verdict task reports PASS or FAIL and is closed by its owner only', () => {
+    const { review, qa } = texts();
+    for (const text of [review, qa]) {
+      assert.match(text, /`VERDICT: PASS` or `VERDICT: FAIL`/);
+      assert.match(text, /No commit is a FAIL/);
+      assert.match(text, /Only you close this task/);
+      assert.match(text, /Do not change the code/);
+    }
+    assert.match(review, /Do not merge/);
+    assert.match(qa, /edge-case table/);
+    assert.match(qa, /real browser, or DOM simulation/);
+  });
+
+  it('Delivery stays with the CEO, counts only verdicts by their owners and bounds rework', () => {
+    const { delivery } = texts();
+    assert.match(delivery, /never reassign it/i);
+    assert.match(delivery, /written by Code Reviewer \(agent cr-1\)/);
+    assert.match(delivery, /written by QA Engineer \(agent qa-1\)/);
+    assert.match(delivery, /fix task for Software Engineer \(agent eng-1\)/);
+    assert.match(delivery, /At most 2 rework rounds/);
+    assert.match(delivery, /ask the operator/);
+  });
+
+  it('gives the final reviewer the one request Paperclip accepts, and no other field', () => {
+    const { delivery } = texts();
+    assert.match(delivery, /PATCH \/api\/issues\/\{id\}/);
+    assert.match(delivery, /\{"status":"done","comment":"/);
+    assert.match(delivery, /no other field/);
+    assert.match(delivery, /paperclip_finish/);
+    assert.match(delivery, /paperclip_block/);
+    for (const text of Object.values(texts()))
+      assert.doesNotMatch(text, /expectedStatusVersion|two review stages/);
+  });
+
+  it('names nobody who is absent', () => {
+    const { implementation, delivery } = texts({ qa: null, cto: null, productOwner: null });
+    assert.match(implementation, /ask the operator/);
+    assert.match(delivery, /no QA Engineer role \(not provisioned\)/);
+    for (const text of [implementation, delivery])
+      assert.doesNotMatch(text, /undefined|null|agent qa-1/);
+  });
+
+  it('marks every task so a repeated release finds it', () => {
+    for (const [key, text] of Object.entries(texts()))
+      assert.ok(text.startsWith(`<!-- studio-request:req-12345678:${key} -->`), key);
   });
 });
 
@@ -517,32 +579,6 @@ describe('proportional orchestration policy (Suite 0.9.4)', () => {
       requestKey: 'req-policy-0006',
     });
     assert.equal(ok.error, undefined);
-  });
-
-  it('keeps Lean proportional: mandatory review and QA, conditional CTO/PO, optional research', async () => {
-    const { delivery } = await deliveryOf(withQa());
-    assert.match(delivery.description, /Independent code review/);
-    assert.match(delivery.description, /QA verification/);
-    assert.match(delivery.description, /Conditional:[\s\S]*CTO[\s\S]*Product Owner/);
-    assert.match(delivery.description, /Market and UX research: only if the request needs them/);
-    assert.match(delivery.description, /do not replace a mandatory or needed specialist/);
-  });
-
-  it('names the CTO and Product Owner for delegation when present', () => {
-    const text = deliveryDescription(
-      'req-12345678',
-      { id: 'cr-1' },
-      {
-        cto: { id: 'cto-1' },
-        productOwner: { id: 'po-1' },
-        qa: { id: 'qa-1' },
-        workflow: 'new_idea',
-        depth: 'lean',
-      },
-    );
-    assert.match(text, /CTO \(agent cto-1\)/);
-    assert.match(text, /Product Owner \(agent po-1\)/);
-    assert.match(text, /always for existing source code and new ideas/);
   });
 
   it('discovery delegates to present specialists and warns about unavailable ones', async () => {
