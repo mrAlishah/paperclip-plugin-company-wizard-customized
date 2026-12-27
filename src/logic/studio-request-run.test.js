@@ -274,7 +274,7 @@ describe('deliveryDescription', () => {
     assert.match(text, /studio-request:req-12345678:delivery/);
     assert.match(text, /Code Reviewer \(agent agent-9\)/);
     assert.match(text, /never to the author/);
-    assert.match(text, /only the two review stages above are host-enforced/);
+    assert.doesNotMatch(text, /two review stages|QA review stage/);
     assert.match(text, /blockedByIssueIds/);
     assert.match(text, /real browser, or DOM simulation/);
   });
@@ -354,6 +354,8 @@ describe('Delivery independent review stage (native)', () => {
       ),
       false,
     );
+    const [stage] = independentReviewPolicy('cr-1').stages;
+    assert.equal(hasIndependentReviewStage({ stages: [stage, stage] }, 'cr-1'), false);
     assert.equal(hasIndependentReviewStage(null, 'cr-1'), false);
     assert.equal(hasIndependentReviewStage(independentReviewPolicy(''), ''), false);
   });
@@ -387,19 +389,20 @@ describe('proportional orchestration policy (Suite 0.9.4)', () => {
     };
   };
 
-  it('requires QA natively: Delivery carries a QA review stage after the code review stage', async () => {
+  // Paperclip's native Runner can only record approval of the final stage, so a
+  // second stage would leave Delivery stuck (STUA-40).
+  it('gives Delivery exactly one native review stage, even with a QA Engineer', async () => {
     const { result, delivery } = await deliveryOf(withQa());
     assert.equal(result.error, undefined);
     assert.deepEqual(
       delivery.executionPolicy.stages.map((s) => s.participants[0].agentId),
-      ['cr-1', 'qa-1'],
+      ['cr-1'],
     );
     assert.equal(delivery.assigneeAgentId, 'ceo-1');
   });
 
-  it('adds no QA stage when no QA Engineer is available and says so in the instructions', async () => {
+  it('says so in the instructions when the company has no QA Engineer', async () => {
     const { delivery } = await deliveryOf(team());
-    assert.equal(delivery.executionPolicy.stages.length, 1);
     assert.match(delivery.description, /no QA Engineer role \(not provisioned\)/);
   });
 

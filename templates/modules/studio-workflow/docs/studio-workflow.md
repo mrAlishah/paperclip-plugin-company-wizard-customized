@@ -38,7 +38,7 @@ The request selects `lean`, `standard` or `comprehensive`. Depth sets how much p
 | Responsibility | Kind | Enforced by |
 | --- | --- | --- |
 | Independent code review by a non-author | Mandatory at every depth | Native review stage on Delivery (host); review task assignment (instruction) |
-| QA verification with proportionate evidence (test output, edge cases, browser or non-browser stated) | Mandatory at every depth | Native QA review stage on Delivery when a QA Engineer is present (host); QA task (instruction) |
+| QA verification with proportionate evidence (test output, edge cases, browser or non-browser stated) | Mandatory at every depth | QA task that blocks Delivery (host, until an agent edits the blocker) |
 | Gate 1 (workflow A) and Gate 2 (build) | Human approval | Native approval stages (host) |
 | CTO technical assessment before implementation | Conditional: when the work needs technical planning, an architecture decision or has meaningful technical risk (always for A and C; for B unless the change is trivially small) | Instruction |
 | Product Owner product definition and acceptance criteria | Conditional: when product decisions are needed (always for A) | Instruction |

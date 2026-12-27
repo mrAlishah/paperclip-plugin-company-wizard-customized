@@ -12,8 +12,8 @@ const ELIGIBLE = new Set(['active', 'idle', 'running', 'error']);
 /**
  * QA is mandatory for a build. A QA Engineer that is provisioned but unavailable
  * (paused, pending approval) blocks the build instead of being silently skipped;
- * only a company without the role at all gets a Delivery without a QA stage, and
- * its text says so.
+ * only a company without the role at all gets a Delivery without QA, and its text
+ * says so.
  */
 export function qaPrerequisiteError(live) {
   const qaAgents = live.filter((a) => a.metadata?.templateRole === 'qa');
@@ -191,7 +191,7 @@ export function deliveryDescription(requestKey, reviewer, extra = {}) {
     `Required (every depth${depth ? `, this request is ${depth}` : ''}), proportionate to the change:`,
     `- Independent code review by ${who}. Native review stage on this issue (host-enforced for completing Delivery). Every review issue you create is assigned to that agent, never to the author.`,
     qa
-      ? `- QA verification by ${nm(qa, 'QA Engineer')}. Native QA review stage on this issue (host-enforced). Create a QA task for that agent after implementation: test output, an edge-case table, and state whether browser testing was done.`
+      ? `- QA verification by ${nm(qa, 'QA Engineer')}. Create a QA task for that agent after implementation: test output, an edge-case table, and state whether browser testing was done.`
       : '- QA: this company has no QA Engineer role (not provisioned). The reviewer records test evidence; state the kind of evidence and ask the operator for anything you cannot produce.',
     '',
     'Conditional:',
@@ -199,7 +199,7 @@ export function deliveryDescription(requestKey, reviewer, extra = {}) {
     `- Product Owner${productOwner?.id ? ` (agent ${productOwner.id})` : ''}: involve when acceptance criteria or product decisions are needed (always for a new idea).`,
     '- Market and UX research: only if the request needs them; none by default in Lean.',
     '',
-    'Operating rules (agent instructions; only the two review stages above are host-enforced, the operator verifies the rest):',
+    'Operating rules (agent instructions; only the native review stage above is host-enforced, the operator verifies the rest):',
     '- Create the tasks up front with native dependencies (blockedByIssueIds) so each owner starts when its blockers are done: assessment, implementation, then review and QA (both blocked by implementation). Close each review or QA task (done) when its verdict is posted.',
     '- Never reassign a task back to its implementer after review, and never review work you wrote.',
     '- Do not create tasks for agents that are paused or not approved; ask the operator once and stop.',
@@ -294,7 +294,7 @@ export async function releaseStudioDelivery(client, companyId, { requestIdentifi
           workflow: docField(doc?.body, 'workflow'),
           depth: docField(doc?.body, 'depth'),
         }),
-        executionPolicy: independentReviewPolicy(reviewer.id, qa?.id),
+        executionPolicy: independentReviewPolicy(reviewer.id),
         status: 'todo',
         parentId: root.id,
         projectId: g.projectId || undefined,
@@ -311,14 +311,8 @@ export async function releaseStudioDelivery(client, companyId, { requestIdentifi
           'Delivery was created but its independent review stage could not be verified; nothing was started. Check the Delivery issue in Paperclip.',
         deliveryIssueId: created.id,
       };
-    if (qa && !hasIndependentReviewStage(verified.executionPolicy, qa.id))
-      return {
-        error:
-          'Delivery was created but its QA review stage could not be verified; nothing was started. Check the Delivery issue in Paperclip.',
-        deliveryIssueId: created.id,
-      };
     await client.updateIssue(created.id, { assigneeAgentId: ceo.id });
-    return { deliveryIssueId: created.id, released: true, qaStage: Boolean(qa) };
+    return { deliveryIssueId: created.id, released: true };
   } catch (err) {
     return {
       error: `${err instanceof Error ? err.message : String(err)}. Nothing further was started.`,

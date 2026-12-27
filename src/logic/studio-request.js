@@ -23,31 +23,29 @@ const humanGate = (boardUserId) => ({
  * Native independent code review on the Delivery issue: Paperclip routes the
  * issue to a participant other than its executor before it can complete (the host
  * excludes the executor from participant selection). Covers Delivery completion
- * only; child issues created later by agents are not covered. A QA Engineer, when
- * present, gets a second native review stage so QA evidence is host-required too.
+ * only; child issues created later by agents are not covered.
+ *
+ * Exactly one stage: an agent on Paperclip's native Runner can record approval of
+ * the final stage only (409 native_run_status_reported_by_finish on any other,
+ * paperclipai/paperclip issue 22494), so a second stage leaves Delivery stuck.
  */
-export const independentReviewPolicy = (reviewerAgentId, qaAgentId) => ({
+export const independentReviewPolicy = (reviewerAgentId) => ({
   mode: 'normal',
   commentRequired: true,
-  stages: [reviewerAgentId, qaAgentId]
-    .filter(Boolean)
-    .map((agentId) => ({ type: 'review', participants: [{ type: 'agent', agentId }] })),
+  stages: [{ type: 'review', participants: [{ type: 'agent', agentId: reviewerAgentId }] }],
 });
 
-/** True when the persisted policy holds a review stage whose only participant is the reviewer. */
+/** True when the persisted policy is one review stage whose only participant is the reviewer. */
 export function hasIndependentReviewStage(policy, reviewerAgentId) {
   const stages = policy?.stages;
+  const participants = stages?.[0]?.participants;
   return (
     Boolean(reviewerAgentId) &&
-    Array.isArray(stages) &&
-    stages.some(
-      (st) =>
-        st?.type === 'review' &&
-        Array.isArray(st.participants) &&
-        st.participants.length === 1 &&
-        st.participants[0]?.type === 'agent' &&
-        st.participants[0]?.agentId === reviewerAgentId,
-    )
+    stages?.length === 1 &&
+    stages[0].type === 'review' &&
+    participants?.length === 1 &&
+    participants[0].type === 'agent' &&
+    participants[0].agentId === reviewerAgentId
   );
 }
 
