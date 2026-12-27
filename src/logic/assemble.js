@@ -802,6 +802,24 @@ export async function assembleCompany({
     }
   }
 
+  // 4b. Tell every agent how to report status. On the native Runner a run that
+  // PATCHes its own task's status is refused, while role files and skills describe
+  // the PATCH path that other adapters need, so the rule sits in one place.
+  const statusReporting = `
+## Reporting task status
+
+If you have \`paperclip_finish\` and \`paperclip_block\` as tools, report the outcome of the task you are working on only with them. Paperclip then sets the status. Do not PATCH the \`status\` of that task yourself; Paperclip refuses it with \`409 native_run_status_reported_by_finish\`. This replaces every instruction in your other files and skills to set your own task to \`done\`, \`in_review\`, \`blocked\` or \`in_progress\`.
+
+One exception: when you are the active reviewer of a task's final review stage, first approve it with \`PATCH /api/issues/{id}\` carrying only \`"status": "done"\` and a \`comment\`, then report with \`paperclip_finish\`. If you cannot approve, use \`paperclip_block\` with the reason.
+
+Without those tools, set the status as your other files describe.
+`;
+  for (const role of await readdir(join(companyDir, 'agents'), { withFileTypes: true })) {
+    const agentsMd = join(companyDir, 'agents', role.name, 'AGENTS.md');
+    if (role.isDirectory() && (await exists(agentsMd)))
+      await appendToFile(agentsMd, statusReporting);
+  }
+
   // 5. Add ROLE-RELEVANT shared doc references to each agent's AGENTS.md.
   // Each agent only references docs from modules that touch its role — a code
   // reviewer no longer gets the marketing/vision templates, etc. The CEO is the

@@ -75,8 +75,8 @@ Notes:
 - Use the configured base ref. For external repos, push back to the matching remote branch.
 - Treat push authentication as repository setup, not as an issue blocker. If `git push` says credentials are missing or invalid, verify the helper and `GH_TOKEN` binding first.
 - Reference the issue ID in the commit body (e.g., `Closes YES-5`).
-- Never mark an issue as `done` unless at least one new commit was created for that issue's work and has been pushed to the base ref (or merged via the PR fallback).
-- Before marking `done`, verify there is no uncommitted work (`git status --short` should be clean) and that `git log origin/<base-branch> -1` shows your commit landed.
+- Never mark an issue as `done` unless at least one new commit was created for that issue's work and, if the repository has a remote, has been pushed to the base ref (or merged via the PR fallback). Without a remote, the local commit is enough; name its hash in your comment.
+- Before marking `done`, verify there is no uncommitted work (`git status --short` should be clean) and, if the repository has a remote, that `git log origin/<base-branch> -1` shows your commit landed.
 - If no repository change is required, do not mark `done` silently: leave an issue comment explaining why and escalate to the CEO.
 - **Default to a direct push to the base ref.** Open a PR only when branch protection rejects the direct push (the PR fallback) or when the pr-review module is active. Do not open a PR per change for an unreviewed company — that is where unmerged branches accumulate.
 - **Required CI and repository rules remain binding**, regardless of who configured them or whether the `ci-cd` module is selected. Only optional, non-required checks are advisory. Use the complete local verification gate when required CI does not exist.

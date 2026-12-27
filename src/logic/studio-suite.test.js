@@ -85,6 +85,30 @@ describe('Studio preset: Navigator and skill-size compatibility (offline)', () =
     }
   });
 
+  it('tells every agent to report status with the finish tools when it has them', async () => {
+    const { studio, result } = await assembleStudio(outputDir);
+    for (const role of ['ceo', ...studio.roles]) {
+      const agents = await readFile(join(result.companyDir, 'agents', role, 'AGENTS.md'), 'utf8');
+      assert.equal(agents.split('## Reporting task status').length, 2, `${role}: exactly once`);
+      assert.match(agents, /If you have `paperclip_finish` and `paperclip_block`/, role);
+      assert.match(agents, /Without those tools/, `${role} keeps the PATCH path`);
+    }
+  });
+
+  it('does not demand a push from a repository without a remote', async () => {
+    const { result } = await assembleStudio(outputDir);
+    const texts = [
+      result.companySkills.find((s) => s.slug === 'git-workflow').markdown,
+      await readFile(join(result.companyDir, 'docs', 'git-workflow.md'), 'utf8'),
+    ];
+    for (const text of texts) {
+      const rule = text
+        .split('\n')
+        .find((l) => l.startsWith('- Never mark an issue as `done` unless'));
+      assert.match(rule, /if the repository has a remote/);
+    }
+  });
+
   it('keeps every agent under the skill budget and the CEO free of fallback skills', async () => {
     const { result } = await assembleStudio(outputDir);
     for (const [role, slugs] of result.roleSkillSlugs) {

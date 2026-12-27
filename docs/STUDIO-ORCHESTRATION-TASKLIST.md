@@ -11,12 +11,12 @@ Update this block at every checkpoint.
 
 | Field | Value |
 |---|---|
-| Next task | T14 |
+| Next task | T15 |
 | Waiting for | Nothing. Next gate: G1, before T30 |
 | Working branch and worktree | `feat_studio_orchestration` in `../studio-orchestration` |
 | Last checkpoint commit | See `git log -1` |
 | Task in progress, and by whom | None |
-| Exact next step | T14: read `assemble.js` lines 700 to 860, write the failing test |
+| Exact next step | T15: test which paused roles Discovery warns about |
 
 ## 2. How to resume
 
@@ -119,7 +119,7 @@ Paths are relative to the repository root. "Logic" means `node --test src/logic/
 | T11 | done | T00 | One native stage: Code Reviewer. Update `independentReviewPolicy`, its type file, the release checks, `studio-workflow.md`, the authority matrix, and the tests that expect two. | The built policy has exactly one stage; no text claims two host-enforced stages. Logic passes. |
 | T12 | done | T10, T11 | On release, create Implementation, Code review, QA and Delivery with markers and native blockers. Assign Implementation last. Reuse the create, verify, assign pattern of `runStudioRequest`. Without a QA role, omit QA. | Tests cover order, blockers, retry, missing QA role, and that the CEO is not woken first. Logic passes. |
 | T13 | done | T12 | Rewrite the task texts (CW-02, CW-03). Implementation: commit locally and give the hash; push only if a remote exists. Review and QA: verdict first, and only the owner closes the task. Delivery: stays with the CEO; rework limit of 2. Final reviewer: check who wrote the verdicts, then `PATCH /api/issues/{id}` with only `status: "done"` and `comment`, then `paperclip_finish`. | Tests assert each rule, and that no text mentions `expectedStatusVersion` as a field to send. Logic passes. |
-| T14 | todo | T00 | Tell native agents to report with `paperclip_finish` or `paperclip_block`, never by changing their own status. Add one paragraph in one place in `assemble.js` (the skill contract at line 713, or the generated `AGENTS.md` section near line 847); do not edit every role file. Fix the "must be pushed" rule in `github-repo` for repositories without a remote. | Every agent in an assembled Studio receives the paragraph; agents on other adapters keep the PATCH path. `pnpm test:logic` and `pnpm test` pass. |
+| T14 | done | T00 | Tell native agents to report with `paperclip_finish` or `paperclip_block`, never by changing their own status. Add one paragraph in one place in `assemble.js` (the skill contract at line 713, or the generated `AGENTS.md` section near line 847); do not edit every role file. Fix the "must be pushed" rule in `github-repo` for repositories without a remote. | Every agent in an assembled Studio receives the paragraph; agents on other adapters keep the PATCH path. `pnpm test:logic` and `pnpm test` pass. |
 | T15 | todo | T00 | Warn only about roles that the chosen workflow and depth need (CW-01, `studio-request.js`). | A Lean request with an unneeded paused role shows no warning; a needed one still does. Logic passes. |
 | T16 | done | T12 | Remove the contradiction in `studio-request-triage.md` about editing `blockedByIssueIds` (CW-04). | One rule remains: agents never change blockers the Wizard created; the CEO may add rework tasks. Template tests pass. |
 | T17 | todo | T00 | Remove the unsafe `http://localhost:3100` fallback (`worker.ts:698`, `worker.ts:3703`, `StepDone.tsx:428`). Compare `mydevelop` commit `3b6a263` first. | With no configured URL the Wizard stops with a clear message and contacts nothing. `pnpm test` passes. |
@@ -170,3 +170,4 @@ Add one line per finished task: date, task, agent, commit, command, result.
 | 2026-12-27 | T12 | Claude Code | `git log --grep=T12` | 17 new tests failed first (order, blockers, interruption at every step, missing QA or Engineer). Logic: 70 pass |
 | 2026-12-27 | T13 | Claude Code | `git log --grep=T13` | 5 of 6 new text tests failed first. Logic: 72 pass |
 | 2026-12-27 | T16 | Claude Code | `git log --grep=T16` | Consistency test failed first. Logic: 73 pass; template and Studio specs: 281 pass |
+| 2026-12-27 | T14 | Claude Code | `git log --grep=T14` | Two tests failed first. `pnpm test:logic` 340 pass; `pnpm test` 474 pass |
