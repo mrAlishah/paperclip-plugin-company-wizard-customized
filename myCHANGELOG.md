@@ -4,6 +4,10 @@ Fork-specific changes. Upstream history stays in `CHANGELOG.md`.
 
 ## [Unreleased]
 
+### Added
+
+- **Setup guide** — `docs/STUDIO-SETUP.md`: install Paperclip, this plugin and the Studio company on a new Linux computer.
+
 ## [0.9.6] - 2026-12-27
 
 ### Changed

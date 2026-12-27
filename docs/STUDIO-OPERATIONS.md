@@ -25,6 +25,8 @@ Identity is the native `templateRole` marker, never a display name.
 - A hand-made agent named like the Navigator is **not** adopted and no duplicate is hired: the run warns and lists the candidate id(s). Several candidates, or several marked agents, are listed and left untouched.
 - To adopt a hand-made Navigator explicitly, run the update with `adoptAgents: {"studio-navigator": "<agent id>"}`. It must be unmarked and have the Paperclip role `general`. Adoption only adds the marker; it never renames the agent or changes its model, effort, connection, runtime or permissions. Instructions are then synced like any managed agent (a pending hire keeps its submitted configuration).
 
+New computer: see [STUDIO-SETUP.md](STUDIO-SETUP.md).
+
 ### Installing a new plugin version and updating the company
 - Replacing the plugin files in place needs one Paperclip restart: npm packages carry a fixed file date, so Paperclip does not notice the new version before that.
 - "Update existing company" writes new instruction files. Text you added to an agent's `AGENTS.md` by hand is not carried over; add it to the file in the review step before you apply the update.
