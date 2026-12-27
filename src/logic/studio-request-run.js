@@ -1,7 +1,7 @@
 import {
+  buildDeliveryPlan,
   buildStudioRequestPlan,
   hasIndependentReviewStage,
-  independentReviewPolicy,
   studioIssueMarker,
   STUDIO_REQUEST_DOCUMENT_KEY,
 } from './studio-request.js';
@@ -43,7 +43,69 @@ function verifyIssue(spec, issue, ids, companyId) {
     );
     if (!ok) return `${spec.title}: the approval stage for the operator is missing`;
   }
+  if (
+    spec.reviewerAgentId &&
+    !hasIndependentReviewStage(issue.executionPolicy, spec.reviewerAgentId)
+  )
+    return `${spec.title}: its independent review stage is missing`;
   return null;
+}
+
+/** Issue ids an earlier, possibly interrupted attempt already created, by spec key. */
+async function findExisting(client, companyId, requestKey, keys) {
+  const listed = await client.listIssues(companyId, { q: requestKey });
+  const ids = {};
+  for (const issue of Array.isArray(listed) ? listed : [])
+    for (const key of keys)
+      if (issue?.description?.includes(studioIssueMarker(requestKey, key))) ids[key] = issue.id;
+  return ids;
+}
+
+/** Create the issues that do not exist yet, unassigned. Fills `ids` and `created` as it goes. */
+async function createMissing(client, companyId, specs, ids, created) {
+  for (const spec of specs) {
+    if (ids[spec.key]) continue;
+    const issue = await client.createIssue(companyId, {
+      title: spec.title,
+      description: spec.description,
+      status: 'todo',
+      parentId: spec.parentKey ? ids[spec.parentKey] : undefined,
+      projectId: spec.projectId || undefined,
+      blockedByIssueIds: spec.blockedByKeys.length
+        ? spec.blockedByKeys.map((k) => ids[k])
+        : undefined,
+      executionPolicy: spec.executionPolicy || undefined,
+    });
+    ids[spec.key] = issue.id;
+    created.push(issue.id);
+  }
+}
+
+/** Read every issue back; `problem` names the first one that differs from its spec. */
+async function readBack(client, companyId, specs, ids) {
+  const current = {};
+  for (const spec of specs) {
+    current[spec.key] = await client.getIssue(ids[spec.key]);
+    const problem = verifyIssue(spec, current[spec.key], ids, companyId);
+    if (problem) return { current, problem };
+  }
+  return { current, problem: null };
+}
+
+/** Assign in the given order. Never take over an existing assignee. */
+async function assignInOrder(client, specs, ids, current) {
+  const warnings = [];
+  for (const spec of specs) {
+    if (!spec.assigneeAgentId) continue;
+    const issue = current[spec.key];
+    if (issue.assigneeAgentId === spec.assigneeAgentId) continue;
+    if (issue.assigneeAgentId || issue.assigneeUserId) {
+      warnings.push(`${spec.title} is already assigned and was left unchanged.`);
+      continue;
+    }
+    await client.updateIssue(ids[spec.key], { assigneeAgentId: spec.assigneeAgentId });
+  }
+  return warnings;
 }
 
 /**
@@ -53,7 +115,7 @@ function verifyIssue(spec, issue, ids, companyId) {
  */
 export async function runStudioRequest(client, companyId, input, { templateVersion } = {}) {
   const created = [];
-  const ids = {};
+  let ids = {};
   try {
     const agents = await client.listAgents(companyId);
     const live = (Array.isArray(agents) ? agents : []).filter((a) => a?.status !== 'terminated');
@@ -81,28 +143,13 @@ export async function runStudioRequest(client, companyId, input, { templateVersi
     );
     if (plan.error) return { error: plan.error };
 
-    const listed = await client.listIssues(companyId, { q: input.requestKey });
-    for (const issue of Array.isArray(listed) ? listed : [])
-      for (const spec of plan.issues)
-        if (issue?.description?.includes(studioIssueMarker(input.requestKey, spec.key)))
-          ids[spec.key] = issue.id;
-
-    for (const spec of plan.issues) {
-      if (ids[spec.key]) continue;
-      const issue = await client.createIssue(companyId, {
-        title: spec.title,
-        description: spec.description,
-        status: 'todo',
-        parentId: spec.parentKey ? ids[spec.parentKey] : undefined,
-        projectId: spec.projectId || undefined,
-        blockedByIssueIds: spec.blockedByKeys.length
-          ? spec.blockedByKeys.map((k) => ids[k])
-          : undefined,
-        executionPolicy: spec.executionPolicy || undefined,
-      });
-      ids[spec.key] = issue.id;
-      created.push(issue.id);
-    }
+    ids = await findExisting(
+      client,
+      companyId,
+      input.requestKey,
+      plan.issues.map((spec) => spec.key),
+    );
+    await createMissing(client, companyId, plan.issues, ids, created);
 
     const rootId = ids.request;
     let existingDoc = null;
@@ -126,34 +173,24 @@ export async function runStudioRequest(client, companyId, input, { templateVersi
         createdIssueIds: created,
       };
 
-    const current = {};
-    for (const spec of plan.issues) {
-      current[spec.key] = await client.getIssue(ids[spec.key]);
-      const problem = verifyIssue(spec, current[spec.key], ids, companyId);
-      if (problem)
-        return {
-          error: `Verification failed, nothing was started: ${problem}. Submit again to resume or fix it in Paperclip.`,
-          requestIssueId: rootId,
-          createdIssueIds: created,
-        };
-    }
+    const { current, problem } = await readBack(client, companyId, plan.issues, ids);
+    if (problem)
+      return {
+        error: `Verification failed, nothing was started: ${problem}. Submit again to resume or fix it in Paperclip.`,
+        requestIssueId: rootId,
+        createdIssueIds: created,
+      };
 
-    // Release: blocked phases first, Discovery last. Never take over an existing assignee.
-    const warnings = [];
-    const order = [
-      ...plan.issues.filter((s) => s.key !== 'discovery'),
-      ...plan.issues.filter((s) => s.key === 'discovery'),
-    ];
-    for (const spec of order) {
-      if (!spec.assigneeAgentId) continue;
-      const issue = current[spec.key];
-      if (issue.assigneeAgentId === spec.assigneeAgentId) continue;
-      if (issue.assigneeAgentId || issue.assigneeUserId) {
-        warnings.push(`${spec.title} is already assigned and was left unchanged.`);
-        continue;
-      }
-      await client.updateIssue(ids[spec.key], { assigneeAgentId: spec.assigneeAgentId });
-    }
+    // Release: blocked phases first, Discovery last.
+    const warnings = await assignInOrder(
+      client,
+      [
+        ...plan.issues.filter((spec) => spec.key !== 'discovery'),
+        ...plan.issues.filter((spec) => spec.key === 'discovery'),
+      ],
+      ids,
+      current,
+    );
     return {
       requestIssueId: rootId,
       identifier: current.request?.identifier,
@@ -175,45 +212,11 @@ const docField = (body, name) =>
   body?.match(new RegExp(`^- ${name}: (.+)$`, 'm'))?.[1]?.trim() ?? null;
 
 /**
- * Delivery description. The operating rules are instructions to agents, NOT host
- * enforcement: a demo showed a re-review assigned to the change's author, so the
- * independent reviewer is named explicitly and the hand-off rules are spelled out.
- */
-export function deliveryDescription(requestKey, reviewer, extra = {}) {
-  const { qa, cto, productOwner, workflow, depth } = extra;
-  const nm = (a, fallback) => (a?.id ? `${a.name || fallback} (agent ${a.id})` : `the ${fallback}`);
-  const who = nm(reviewer, 'Code Reviewer');
-  const lines = [
-    studioIssueMarker(requestKey, 'delivery'),
-    '',
-    'Gate 2 was approved by the operator. Decompose delivery. You coordinate; you do not replace a mandatory or needed specialist.',
-    '',
-    `Required (every depth${depth ? `, this request is ${depth}` : ''}), proportionate to the change:`,
-    `- Independent code review by ${who}. Native review stage on this issue (host-enforced for completing Delivery). Every review issue you create is assigned to that agent, never to the author.`,
-    qa
-      ? `- QA verification by ${nm(qa, 'QA Engineer')}. Create a QA task for that agent after implementation: test output, an edge-case table, and state whether browser testing was done.`
-      : '- QA: this company has no QA Engineer role (not provisioned). The reviewer records test evidence; state the kind of evidence and ask the operator for anything you cannot produce.',
-    '',
-    'Conditional:',
-    `- CTO${cto?.id ? ` (agent ${cto.id})` : ''}: create a technical assessment task BEFORE implementation when the work needs technical planning, an architecture decision or has meaningful technical risk (always for existing source code${workflow === 'new_idea' ? ' and new ideas' : ''}; for an existing repository unless the change is trivially small).`,
-    `- Product Owner${productOwner?.id ? ` (agent ${productOwner.id})` : ''}: involve when acceptance criteria or product decisions are needed (always for a new idea).`,
-    '- Market and UX research: only if the request needs them; none by default in Lean.',
-    '',
-    'Operating rules (agent instructions; only the native review stage above is host-enforced, the operator verifies the rest):',
-    '- Create the tasks up front with native dependencies (blockedByIssueIds) so each owner starts when its blockers are done: assessment, implementation, then review and QA (both blocked by implementation). Close each review or QA task (done) when its verdict is posted.',
-    '- Never reassign a task back to its implementer after review, and never review work you wrote.',
-    '- Do not create tasks for agents that are paused or not approved; ask the operator once and stop.',
-    '- State the kind of test evidence you produced (real browser, or DOM simulation). If no real-browser run is available, ask the operator for browser acceptance instead of claiming it.',
-    '- When blocked, post one comment saying what is needed and from whom, then stop.',
-  ];
-  return lines.join('\n');
-}
-
-/**
- * Create the Delivery issue only after the operator's recorded Gate 2 approval.
+ * Create the delivery task graph only after the operator's recorded Gate 2 approval.
  * Paperclip lets agents edit blockers and policies, so a pre-created Delivery
  * issue could be opened without the operator. Here the runtime-written decision
- * state is verified first, and Delivery does not exist before that.
+ * state is verified first, and no delivery issue exists before that. Releasing
+ * again after an interruption completes the same graph.
  */
 export async function releaseStudioDelivery(client, companyId, { requestIdentifier } = {}) {
   try {
@@ -235,20 +238,22 @@ export async function releaseStudioDelivery(client, companyId, { requestIdentifi
     if (!approver)
       return { error: 'The request records no operator approver; it cannot be released.' };
 
-    const listed = await client.listIssues(companyId, { q: requestKey });
-    const find = (key) =>
-      (Array.isArray(listed) ? listed : []).find((i) =>
-        i?.description?.includes(studioIssueMarker(requestKey, key)),
-      );
-    const gate2 = find('gate2');
-    if (!gate2) return { error: 'Gate 2 of this request could not be found.' };
-    const existing = find('delivery');
-    // Assignment is the last step, so an unassigned Delivery is an interrupted release.
-    const prior = existing && (await client.getIssue(existing.id));
+    const ids = await findExisting(client, companyId, requestKey, [
+      'gate2',
+      'implementation',
+      'review',
+      'qa',
+      'delivery',
+    ]);
+    if (!ids.gate2) return { error: 'Gate 2 of this request could not be found.' };
+    // Implementation is assigned last, so an assigned one means the release finished.
+    // Suite 0.9.5 and earlier created Delivery alone.
+    const lastStep = ids.implementation ?? ids.delivery;
+    const prior = lastStep && (await client.getIssue(lastStep));
     if (prior?.assigneeAgentId || prior?.assigneeUserId)
-      return { deliveryIssueId: existing.id, alreadyReleased: true };
+      return { deliveryIssueId: ids.delivery, alreadyReleased: true };
 
-    const g = await client.getIssue(gate2.id);
+    const g = await client.getIssue(ids.gate2);
     const stage = (g?.executionPolicy?.stages ?? []).find((s) => s?.type === 'approval');
     const onlyOperator =
       stage?.participants?.length === 1 &&
@@ -272,50 +277,44 @@ export async function releaseStudioDelivery(client, companyId, { requestIdentifi
     const ceo = live.find((a) => a.role === 'ceo');
     if (!ceo || !ELIGIBLE.has(ceo.status))
       return { error: `The CEO is not ready (status: ${ceo?.status ?? 'missing'}).` };
-    if (!live.some((a) => a.metadata?.templateRole === 'code-reviewer' && ELIGIBLE.has(a.status)))
-      return { error: 'Delivery needs an eligible non-author Code Reviewer.' };
-
+    const byRole = (role) =>
+      live.find((a) => a.metadata?.templateRole === role && ELIGIBLE.has(a.status));
+    const reviewer = byRole('code-reviewer');
+    if (!reviewer) return { error: 'Delivery needs an eligible non-author Code Reviewer.' };
+    const engineer = byRole('engineer');
+    if (!engineer) {
+      const status = live.find((a) => a.metadata?.templateRole === 'engineer')?.status ?? 'missing';
+      return {
+        error: `Delivery needs an available Software Engineer (status: ${status}). Approve or resume it in Paperclip, then release again.`,
+      };
+    }
     const qaError = qaPrerequisiteError(live);
     if (qaError) return { error: qaError };
-    const reviewer = live.find(
-      (a) => a.metadata?.templateRole === 'code-reviewer' && ELIGIBLE.has(a.status),
-    );
-    const byRole = (r) =>
-      live.find((a) => a.metadata?.templateRole === r && ELIGIBLE.has(a.status));
-    const qa = byRole('qa');
-    const created =
-      existing ??
-      (await client.createIssue(companyId, {
-        title: 'Delivery',
-        description: deliveryDescription(requestKey, reviewer, {
-          qa,
-          cto: byRole('cto'),
-          productOwner: byRole('product-owner'),
-          workflow: docField(doc?.body, 'workflow'),
-          depth: docField(doc?.body, 'depth'),
-        }),
-        executionPolicy: independentReviewPolicy(reviewer.id),
-        status: 'todo',
-        parentId: root.id,
-        projectId: g.projectId || undefined,
-      }));
-    const verified = await client.getIssue(created.id);
-    if (verified?.parentId !== root.id)
+
+    const specs = buildDeliveryPlan({
+      requestKey,
+      projectId: g.projectId,
+      ceo,
+      engineer,
+      reviewer,
+      qa: byRole('qa'),
+      cto: byRole('cto'),
+      productOwner: byRole('product-owner'),
+    });
+    ids.request = root.id;
+    await createMissing(client, companyId, specs, ids, []);
+    const { current, problem } = await readBack(client, companyId, specs, ids);
+    if (problem)
       return {
-        error: 'Delivery was created but could not be verified; nothing was started.',
-        deliveryIssueId: created.id,
+        error: `Verification failed, nothing was started: ${problem}. Release again to resume or fix it in Paperclip.`,
+        deliveryIssueId: ids.delivery,
       };
-    if (!hasIndependentReviewStage(verified.executionPolicy, reviewer.id))
-      return {
-        error:
-          'Delivery was created but its independent review stage could not be verified; nothing was started. Check the Delivery issue in Paperclip.',
-        deliveryIssueId: created.id,
-      };
-    await client.updateIssue(created.id, { assigneeAgentId: ceo.id });
-    return { deliveryIssueId: created.id, released: true };
+    // Everything that waits first, Implementation last: only then can work start.
+    const warnings = await assignInOrder(client, [...specs].reverse(), ids, current);
+    return { deliveryIssueId: ids.delivery, released: true, warnings };
   } catch (err) {
     return {
-      error: `${err instanceof Error ? err.message : String(err)}. Nothing further was started.`,
+      error: `${err instanceof Error ? err.message : String(err)}. Nothing further was started; release again to resume.`,
     };
   }
 }

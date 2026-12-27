@@ -148,13 +148,16 @@ export function StepStudioRequest() {
       const r = (await releaseDelivery({
         targetCompanyId: companyId,
         requestIdentifier: requestIdentifier.trim(),
-      })) as { error?: string; alreadyReleased?: boolean };
+      })) as { error?: string; alreadyReleased?: boolean; warnings?: string[] };
       setReleaseMessage(
         r?.error
           ? r.error
           : r?.alreadyReleased
             ? 'Delivery was already released.'
-            : 'Delivery released to the CEO.',
+            : [
+                'Delivery released. The Software Engineer starts first; the CEO continues when code review and QA are done.',
+                ...(r?.warnings ?? []),
+              ].join(' '),
       );
     } catch (e) {
       setReleaseMessage(e instanceof Error ? e.message : 'Delivery could not be released');

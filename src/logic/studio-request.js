@@ -219,3 +219,78 @@ export function buildStudioRequestPlan(input, team) {
 
   return { issues, document: { key: STUDIO_REQUEST_DOCUMENT_KEY, title: 'Studio request', body } };
 }
+
+/**
+ * Delivery description. The operating rules are instructions to agents, NOT host
+ * enforcement: a demo showed a re-review assigned to the change's author, so the
+ * independent reviewer is named explicitly and the hand-off rules are spelled out.
+ */
+export function deliveryDescription(requestKey, reviewer, extra = {}) {
+  const { qa, cto, productOwner, workflow, depth } = extra;
+  const nm = (a, fallback) => (a?.id ? `${a.name || fallback} (agent ${a.id})` : `the ${fallback}`);
+  const who = nm(reviewer, 'Code Reviewer');
+  const lines = [
+    studioIssueMarker(requestKey, 'delivery'),
+    '',
+    'Gate 2 was approved by the operator. Decompose delivery. You coordinate; you do not replace a mandatory or needed specialist.',
+    '',
+    `Required (every depth${depth ? `, this request is ${depth}` : ''}), proportionate to the change:`,
+    `- Independent code review by ${who}. Native review stage on this issue (host-enforced for completing Delivery). Every review issue you create is assigned to that agent, never to the author.`,
+    qa
+      ? `- QA verification by ${nm(qa, 'QA Engineer')}. Create a QA task for that agent after implementation: test output, an edge-case table, and state whether browser testing was done.`
+      : '- QA: this company has no QA Engineer role (not provisioned). The reviewer records test evidence; state the kind of evidence and ask the operator for anything you cannot produce.',
+    '',
+    'Conditional:',
+    `- CTO${cto?.id ? ` (agent ${cto.id})` : ''}: create a technical assessment task BEFORE implementation when the work needs technical planning, an architecture decision or has meaningful technical risk (always for existing source code${workflow === 'new_idea' ? ' and new ideas' : ''}; for an existing repository unless the change is trivially small).`,
+    `- Product Owner${productOwner?.id ? ` (agent ${productOwner.id})` : ''}: involve when acceptance criteria or product decisions are needed (always for a new idea).`,
+    '- Market and UX research: only if the request needs them; none by default in Lean.',
+    '',
+    'Operating rules (agent instructions; only the native review stage above is host-enforced, the operator verifies the rest):',
+    '- Create the tasks up front with native dependencies (blockedByIssueIds) so each owner starts when its blockers are done: assessment, implementation, then review and QA (both blocked by implementation). Close each review or QA task (done) when its verdict is posted.',
+    '- Never reassign a task back to its implementer after review, and never review work you wrote.',
+    '- Do not create tasks for agents that are paused or not approved; ask the operator once and stop.',
+    '- State the kind of test evidence you produced (real browser, or DOM simulation). If no real-browser run is available, ask the operator for browser acceptance instead of claiming it.',
+    '- When blocked, post one comment saying what is needed and from whom, then stop.',
+  ];
+  return lines.join('\n');
+}
+
+/**
+ * Pure: the tasks of an approved build, in creation order. Paperclip runs them:
+ * Implementation, then Code review and QA, then Delivery. The CEO owns Delivery
+ * and is woken only when both verdicts are in.
+ */
+export function buildDeliveryPlan({
+  requestKey,
+  projectId,
+  ceo,
+  engineer,
+  reviewer,
+  qa,
+  ...advisers
+}) {
+  const spec = (key, title, owner, blockedByKeys, description, extra) => ({
+    key,
+    title,
+    description,
+    parentKey: 'request',
+    assigneeAgentId: owner.id,
+    blockedByKeys,
+    projectId,
+    ...extra,
+  });
+  const marked = (key, text) => `${studioIssueMarker(requestKey, key)}\n\n${text}`;
+  return [
+    spec('implementation', 'Implementation', engineer, [], marked('implementation', '')),
+    spec('review', 'Code review', reviewer, ['implementation'], marked('review', '')),
+    ...(qa ? [spec('qa', 'QA verification', qa, ['implementation'], marked('qa', ''))] : []),
+    spec(
+      'delivery',
+      'Delivery',
+      ceo,
+      qa ? ['review', 'qa'] : ['review'],
+      deliveryDescription(requestKey, reviewer, { qa, ...advisers }),
+      { executionPolicy: independentReviewPolicy(reviewer.id), reviewerAgentId: reviewer.id },
+    ),
+  ];
+}

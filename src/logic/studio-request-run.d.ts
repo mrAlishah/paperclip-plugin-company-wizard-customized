@@ -26,4 +26,5 @@ export function releaseStudioDelivery(
   deliveryIssueId?: string;
   released?: boolean;
   alreadyReleased?: boolean;
+  warnings?: string[];
 }>;

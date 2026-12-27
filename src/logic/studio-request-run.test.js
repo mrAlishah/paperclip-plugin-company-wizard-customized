@@ -78,6 +78,7 @@ const team = () => [
   agent('ceo-1', 'ceo'),
   agent('po-1', 'product-owner'),
   agent('cto-1', 'cto'),
+  agent('eng-1', 'engineer'),
   agent('cr-1', 'code-reviewer'),
 ];
 
@@ -158,8 +159,8 @@ describe('runStudioRequest', () => {
 });
 
 describe('releaseStudioDelivery', () => {
-  async function approvedRequest(mutate = () => {}) {
-    const client = fakeClient({ agents: team() });
+  async function approvedRequest(mutate = () => {}, agents = team()) {
+    const client = fakeClient({ agents });
     await runStudioRequest(client, 'co', { ...input, requestKey: 'req-release-0001' });
     const all = [...client.issues.values()];
     const root = all.find((i) => i.title.startsWith('Request:'));
@@ -178,7 +179,7 @@ describe('releaseStudioDelivery', () => {
     return { client, root };
   }
 
-  it('creates Delivery only after the operator approval is recorded, then assigns the CEO', async () => {
+  it('creates Delivery only after the operator approval is recorded, owned by the CEO', async () => {
     const { client, root } = await approvedRequest();
     assert.ok(![...client.issues.values()].some((i) => i.title === 'Delivery'));
     const result = await releaseStudioDelivery(client, 'co', {
@@ -187,7 +188,7 @@ describe('releaseStudioDelivery', () => {
     assert.equal(result.error, undefined);
     const delivery = [...client.issues.values()].find((i) => i.title === 'Delivery');
     assert.equal(delivery.parentId, root.id);
-    assert.equal(client.calls.update.at(-1).assigneeAgentId, 'ceo-1');
+    assert.equal(delivery.assigneeAgentId, 'ceo-1');
   });
 
   it('is idempotent once released', async () => {
@@ -210,19 +211,86 @@ describe('releaseStudioDelivery', () => {
     };
   }
 
-  for (const method of ['createIssue', 'updateIssue'])
-    for (const afterEffect of [true, false])
-      it(`resumes a release interrupted at ${method} (${afterEffect ? 'after' : 'before'} it took effect)`, async () => {
-        const { client, root } = await approvedRequest();
-        failOnce(client, method, 1, { afterEffect });
-        const release = () =>
-          releaseStudioDelivery(client, 'co', { requestIdentifier: root.identifier });
-        assert.match((await release()).error, /network timeout/);
-        assert.equal((await release()).error, undefined);
-        const deliveries = [...client.issues.values()].filter((i) => i.title === 'Delivery');
-        assert.equal(deliveries.length, 1);
-        assert.equal(deliveries[0].assigneeAgentId, 'ceo-1');
-      });
+  const withQa = () => [...team(), agent('qa-1', 'qa')];
+  /** Delivery-phase issues as { title: { owner, blockedBy } }. */
+  function graph(client) {
+    const titleOf = (id) => client.issues.get(id).title;
+    return Object.fromEntries(
+      [...client.issues.values()]
+        .filter((i) => /:(implementation|review|qa|delivery) -->/.test(i.description))
+        .map((i) => [
+          i.title,
+          { owner: i.assigneeAgentId, blockedBy: i.blockedByIssueIds.map(titleOf) },
+        ]),
+    );
+  }
+  const fullGraph = {
+    Implementation: { owner: 'eng-1', blockedBy: [] },
+    'Code review': { owner: 'cr-1', blockedBy: ['Implementation'] },
+    'QA verification': { owner: 'qa-1', blockedBy: ['Implementation'] },
+    Delivery: { owner: 'ceo-1', blockedBy: ['Code review', 'QA verification'] },
+  };
+
+  it('creates the task graph and starts Implementation last', async () => {
+    const { client, root } = await approvedRequest(undefined, withQa());
+    const before = client.issues.size;
+    const result = await releaseStudioDelivery(client, 'co', {
+      requestIdentifier: root.identifier,
+    });
+    assert.equal(result.error, undefined);
+    assert.deepEqual(graph(client), fullGraph);
+    assert.ok([...client.issues.values()].slice(before).every((i) => i.parentId === root.id));
+    assert.equal(client.calls.update.at(-1).title, 'Implementation');
+  });
+
+  it('lets Delivery wait for code review alone when the company has no QA role', async () => {
+    const { client, root } = await approvedRequest();
+    await releaseStudioDelivery(client, 'co', { requestIdentifier: root.identifier });
+    assert.deepEqual(graph(client).Delivery.blockedBy, ['Code review']);
+    assert.equal(graph(client)['QA verification'], undefined);
+  });
+
+  it('creates nothing when the Engineer is unavailable', async () => {
+    const { client, root } = await approvedRequest(undefined, withQa());
+    client.listAgents = async () =>
+      withQa().map((a) => (a.id === 'eng-1' ? { ...a, status: 'paused' } : a));
+    const before = client.issues.size;
+    const result = await releaseStudioDelivery(client, 'co', {
+      requestIdentifier: root.identifier,
+    });
+    assert.match(result.error, /Software Engineer.*status: paused/);
+    assert.equal(client.issues.size, before);
+  });
+
+  for (const method of ['createIssue', 'getIssue', 'updateIssue'])
+    for (const nth of [1, 2, 3, 4])
+      for (const afterEffect of method === 'getIssue' ? [false] : [true, false])
+        it(`resumes a release interrupted at ${method} #${nth} (${afterEffect ? 'after' : 'before'} it took effect)`, async () => {
+          const { client, root } = await approvedRequest(undefined, withQa());
+          failOnce(client, method, nth, { afterEffect });
+          const release = () =>
+            releaseStudioDelivery(client, 'co', { requestIdentifier: root.identifier });
+          assert.match((await release()).error, /network timeout/);
+          assert.equal((await release()).error, undefined);
+          assert.deepEqual(graph(client), fullGraph);
+          assert.equal(client.issues.size, 5 + 4, 'no duplicates');
+        });
+
+  it('leaves a Delivery released by an earlier version alone', async () => {
+    const { client, root } = await approvedRequest(undefined, withQa());
+    await client.createIssue('co', {
+      title: 'Delivery',
+      description: '<!-- studio-request:req-release-0001:delivery -->',
+      parentId: root.id,
+      assigneeAgentId: 'ceo-1',
+    });
+    const before = client.issues.size;
+    const result = await releaseStudioDelivery(client, 'co', {
+      requestIdentifier: root.identifier,
+    });
+    assert.equal(result.alreadyReleased, true);
+    assert.equal(client.issues.size, before);
+  });
 
   it('refuses while Gate 2 has no recorded approval', async () => {
     const { client, root } = await approvedRequest(({ gate2 }) => {
@@ -267,7 +335,7 @@ describe('releaseStudioDelivery', () => {
   });
 });
 
-import { deliveryDescription } from './studio-request-run.js';
+import { deliveryDescription } from './studio-request.js';
 describe('deliveryDescription', () => {
   it('names the independent reviewer and states the hand-off rules', () => {
     const text = deliveryDescription('req-12345678', { id: 'agent-9', name: 'Code Reviewer' });
@@ -322,7 +390,7 @@ describe('Delivery independent review stage (native)', () => {
       c.createIssue = (company, body) =>
         create(company, body.title === 'Delivery' ? { ...body, executionPolicy: undefined } : body);
     });
-    assert.match(result.error, /independent review stage could not be verified/);
+    assert.match(result.error, /independent review stage/);
     const delivery = [...client.issues.values()].find((i) => i.title === 'Delivery');
     assert.equal(delivery.assigneeAgentId, null, 'no assignee, nothing started');
   });
