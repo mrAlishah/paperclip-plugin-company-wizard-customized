@@ -4,6 +4,21 @@ Fork-specific changes. Upstream history stays in `CHANGELOG.md`.
 
 ## [Unreleased]
 
+## [0.9.6] - 2026-12-27
+
+### Changed
+
+- **Delivery is a graph of four tasks** — releasing a request now creates Implementation (Software Engineer), Code review (Code Reviewer), QA verification (QA Engineer, when provisioned) and Delivery (CEO), linked with native blockers before the first one is assigned. An interrupted release can be repeated and continues where it stopped.
+- **One native review stage** — Delivery keeps a single final stage for the Code Reviewer, because Paperclip's native Runner can only record approval of the final stage. QA is its own task instead of a second stage.
+- **Status reporting** — every generated `AGENTS.md` tells native agents to report with `paperclip_finish` or `paperclip_block`; other adapters keep setting the status themselves.
+
+### Fixed
+
+- **Paused roles** — Discovery warns only about roles the request needs.
+- **Paperclip URL** — the plugin no longer falls back to `http://localhost:3100`; it uses the configured URL or the instance that opened the wizard, and otherwise stops with an error.
+- **Shared documents** — each agent gets its own copy of the documents it links, so the links also open in the native Runner.
+- **Repositories without a remote** — the Git workflow accepts a local commit as done.
+
 ### Added
 
 - **Superpowers skills (pinned v7.0.2)** — `superpowers-engineering` module with four skills, support files, provenance and role mappings; `scripts/vendor-superpowers.mjs` for explicit, validated, reversible updates.

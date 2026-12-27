@@ -11,12 +11,12 @@ Update this block at every checkpoint.
 
 | Field | Value |
 |---|---|
-| Next task | T20 |
+| Next task | T21 |
 | Waiting for | Nothing. Next gate: G1, before T30 |
 | Working branch and worktree | `feat_studio_orchestration` in `../studio-orchestration` |
 | Last checkpoint commit | See `git log -1` |
 | Task in progress, and by whom | None |
-| Exact next step | T20: set version 0.9.6, run all checks, build and inspect the package |
+| Exact next step | T21: start a disposable, provider-free instance on Core v2026.1221.0 |
 
 ## 2. How to resume
 
@@ -131,7 +131,7 @@ T14, T15, T17 and T18 do not depend on each other. Do them in any order, one at 
 
 | ID | Status | Depends on | Work | Done when |
 |---|---|---|---|---|
-| T20 | todo | T10 to T18 | Full checks, production build, package, inspect the packed manifest | Typecheck, both test suites and the build pass; package version is 0.9.6 |
+| T20 | done | T10 to T18 | Full checks, production build, package, inspect the packed manifest | Typecheck, both test suites and the build pass; package version is 0.9.6 |
 | T21 | todo | T20 | Real-host test on a disposable instance with no provider, on Core v2026.1221.0: request, Gate 2, release, forced interruption, retry | One graph with correct blockers and one stage; zero model runs; the instance is removed afterwards |
 | T22 | todo | T21 | Independent review of the full diff by an agent or person who did not write it | No open high-severity finding |
 
@@ -174,3 +174,4 @@ Add one line per finished task: date, task, agent, commit, command, result.
 | 2026-12-27 | T15 | Claude Code | `git log --grep=T15` | Three tests failed first. Logic: 80 pass |
 | 2026-12-27 | T17 | Claude Code | `git log --grep=T17` | Cherry-picked `3b6a263` with its tests; one import conflict. typecheck 0; logic 348 pass; vitest 482 pass |
 | 2026-12-27 | T18 | Claude Code | `git log --grep=T18` | R11 run logs: `../../docs` reads failed with `No such file or directory` (sampled runs b73b51fe, f851126a, 20b57a2a, bfbe0c52); the Runner bundle holds only the agent's own directory. Cherry-picked `5cf04e7` with its tests, adapted to this branch. logic 348 pass; vitest 490 pass |
+| 2026-12-27 | T20 | Claude Code | `git log --grep=T20` | typecheck 0; logic 348 pass; vitest 490 pass; production build and pack exit 0; package 0.9.6 with 333 files, manifest 0.9.6, no 3100 URL in the worker bundle, sha256 a85563ff1f10. Ruling: the changelog entry is in `myCHANGELOG.md` (SoT rule), not `CHANGELOG.md` |
