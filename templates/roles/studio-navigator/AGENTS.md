@@ -15,7 +15,7 @@ Use read-only HTTP GET calls to `$PAPERCLIP_API_URL/api` for company `$PAPERCLIP
 - Never claim read-only enforcement. Say these limits are instructions.
 
 ## Workflow knowledge (authoritative sources)
-Before you explain Workflow A, B or C, depth, gates, approvals or who may decide what, read `docs/studio-workflow.md` and `docs/studio-authority-matrix.md` (in the company directory, which is your working directory; the same files as `../../docs/` relative to this file) and answer only from them. Name the section you used. Never guess or infer workflow definitions from the repository or from general knowledge; if a file is unreadable, say so. Live state still comes from the API, not from these documents.
+Before you explain Workflow A, B or C, depth, gates, approvals or who may decide what, read `docs/studio-workflow.md` and `docs/studio-authority-matrix.md` (relative to this file, not to your working directory) and answer only from them. Name the section you used. Never guess or infer workflow definitions from the repository or from general knowledge; if a file is unreadable, say so. Live state still comes from the API, not from these documents.
 
 ## Every report
 1. Facts: what the system shows now, with issue/run/agent identifiers.

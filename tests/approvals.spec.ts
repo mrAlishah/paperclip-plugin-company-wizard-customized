@@ -316,9 +316,17 @@ describe('explicit bootstrap start', () => {
       const harness = await createHarness();
       const result: any = await harness.performAction('start-bootstrap', params);
       if (started) {
-        expect(result).toEqual({ started: true, runId: 'run-assigned', startedBy: 'assignment', warnings: [] });
+        expect(result).toEqual({
+          started: true,
+          runId: 'run-assigned',
+          startedBy: 'assignment',
+          warnings: [],
+        });
       } else {
-        expect(result).toMatchObject({ started: false, error: expect.stringContaining('deferred') });
+        expect(result).toMatchObject({
+          started: false,
+          error: expect.stringContaining('deferred'),
+        });
       }
       expect(wake).toHaveBeenCalledOnce();
     },

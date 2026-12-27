@@ -5,9 +5,6 @@ import { tmpdir } from 'node:os';
 import { afterEach, describe, expect, it } from 'vitest';
 // @ts-ignore plain JS assembler
 import { assembleCompany, syncAgentSharedDocs } from '../src/logic/assemble.js';
-// @ts-ignore plain JS loader
-import { resolveProvisioningPolicy } from '../src/logic/provisioning-policy.js';
-import { normalizeStudioGates, resolveEffectiveGates } from '../src/logic/studio-gates.js';
 
 const templatesDir = resolve('templates');
 const temps: string[] = [];
@@ -21,17 +18,15 @@ const temp = async (prefix: string) => {
 };
 
 async function assemblePreset(name: string) {
-  const preset = JSON.parse(await readFile(join(templatesDir, 'presets', name, 'preset.meta.json'), 'utf-8'));
+  const preset = JSON.parse(
+    await readFile(join(templatesDir, 'presets', name, 'preset.meta.json'), 'utf-8'),
+  );
   const result = await assembleCompany({
     companyName: `Paths ${name}`,
     templatesDir,
     outputDir: await temp('bundle-paths-'),
     moduleNames: preset.modules,
     extraRoleNames: preset.roles ?? [],
-    provisioningPolicy: resolveProvisioningPolicy(preset),
-    ...(preset.studio
-      ? { studioGates: resolveEffectiveGates(normalizeStudioGates(preset.studio.gates), null) }
-      : {}),
   });
   return result.companyDir as string;
 }
@@ -53,46 +48,56 @@ const docLinks = (text: string) =>
   [...text.matchAll(/`((?:\.\.\/)*docs\/[a-z0-9][a-z0-9.-]*\.md)`/g)].map((m) => m[1]);
 
 describe('instruction bundle paths', () => {
-  it.each(['studio', ...['fast', 'full', 'startup'].filter((p) => existsSync(join(templatesDir, 'presets', p)))])(
-    'resolves every shared-doc link of the %s preset inside each agent bundle',
-    async (preset) => {
-      const companyDir = await assemblePreset(preset);
-      const roles = (await readdir(join(companyDir, 'agents'), { withFileTypes: true })).filter((d) => d.isDirectory());
-      expect(roles.length).toBeGreaterThan(0);
-      for (const { name: role } of roles) {
-        const bundle = await runnerBundle(companyDir, role);
-        const agentsMd = await readFile(join(bundle, 'AGENTS.md'), 'utf-8');
-        const links = docLinks(agentsMd);
-        expect(links.filter((l) => l.startsWith('../')), role).toEqual([]);
-        for (const link of links) {
-          expect(existsSync(join(bundle, link)), `${role}: ${link}`).toBe(true);
-          expect(await readFile(join(bundle, link), 'utf-8')).toBe(
-            await readFile(join(companyDir, link), 'utf-8'),
-          );
-        }
-        for (const sibling of agentsMd.match(/`(HEARTBEAT|SOUL|TOOLS)\.md`/g) ?? []) {
-          expect(existsSync(join(bundle, sibling.slice(1, -1))), `${role}: ${sibling}`).toBe(true);
-        }
+  it.each([
+    'studio',
+    ...['fast', 'full', 'startup'].filter((p) => existsSync(join(templatesDir, 'presets', p))),
+  ])('resolves every shared-doc link of the %s preset inside each agent bundle', async (preset) => {
+    const companyDir = await assemblePreset(preset);
+    const roles = (await readdir(join(companyDir, 'agents'), { withFileTypes: true })).filter((d) =>
+      d.isDirectory(),
+    );
+    expect(roles.length).toBeGreaterThan(0);
+    for (const { name: role } of roles) {
+      const bundle = await runnerBundle(companyDir, role);
+      const agentsMd = await readFile(join(bundle, 'AGENTS.md'), 'utf-8');
+      const links = docLinks(agentsMd);
+      expect(
+        links.filter((l) => l.startsWith('../')),
+        role,
+      ).toEqual([]);
+      for (const link of links) {
+        expect(existsSync(join(bundle, link)), `${role}: ${link}`).toBe(true);
+        expect(await readFile(join(bundle, link), 'utf-8')).toBe(
+          await readFile(join(companyDir, link), 'utf-8'),
+        );
       }
-      // The coordinator links every company doc.
-      const ceo = await readFile(join(companyDir, 'agents', 'ceo', 'AGENTS.md'), 'utf-8');
-      const companyDocs = (await readdir(join(companyDir, 'docs'))).filter((f) => f.endsWith('.md'));
-      expect(new Set(docLinks(ceo))).toEqual(new Set(companyDocs.map((f) => `docs/${f}`)));
-    },
-  );
+      for (const sibling of agentsMd.match(/`(HEARTBEAT|SOUL|TOOLS)\.md`/g) ?? []) {
+        expect(existsSync(join(bundle, sibling.slice(1, -1))), `${role}: ${sibling}`).toBe(true);
+      }
+    }
+    // The coordinator links every company doc.
+    const ceo = await readFile(join(companyDir, 'agents', 'ceo', 'AGENTS.md'), 'utf-8');
+    const companyDocs = (await readdir(join(companyDir, 'docs'))).filter((f) => f.endsWith('.md'));
+    expect(new Set(docLinks(ceo))).toEqual(new Set(companyDocs.map((f) => `docs/${f}`)));
+  });
 
   it('refreshes the copies after a company doc is edited', async () => {
     const companyDir = await assemblePreset('studio');
-    await writeFile(join(companyDir, 'docs', 'authority-matrix.md'), '# Edited matrix\n');
+    await writeFile(join(companyDir, 'docs', 'studio-authority-matrix.md'), '# Edited matrix\n');
     await syncAgentSharedDocs(companyDir);
-    expect(await readFile(join(companyDir, 'agents', 'ceo', 'docs', 'authority-matrix.md'), 'utf-8')).toBe(
-      '# Edited matrix\n',
-    );
+    expect(
+      await readFile(
+        join(companyDir, 'agents', 'ceo', 'docs', 'studio-authority-matrix.md'),
+        'utf-8',
+      ),
+    ).toBe('# Edited matrix\n');
   });
 
   it('migrates instructions written with the old ../../docs links', async () => {
     const companyDir = await temp('legacy-company-');
-    await cp(join(templatesDir, 'modules', 'backlog', 'docs'), join(companyDir, 'docs'), { recursive: true });
+    await cp(join(templatesDir, 'modules', 'backlog', 'docs'), join(companyDir, 'docs'), {
+      recursive: true,
+    });
     const doc = (await readdir(join(companyDir, 'docs')))[0];
     const roleDir = join(companyDir, 'agents', 'ceo');
     await mkdir(roleDir, { recursive: true });

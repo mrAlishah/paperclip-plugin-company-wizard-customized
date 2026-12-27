@@ -57,8 +57,9 @@ describe('Studio preset: Navigator and skill-size compatibility (offline)', () =
     );
     for (const doc of ['studio-workflow.md', 'studio-authority-matrix.md']) {
       assert.ok(agents.includes(`docs/${doc}`), `instructions name docs/${doc}`);
-      assert.ok(agents.includes(`Read: \`../../docs/${doc}\``), `shared-docs link for ${doc}`);
-      await access(join(result.companyDir, 'docs', doc)); // reachable from the company dir (its cwd)
+      assert.ok(agents.includes(`Read: \`docs/${doc}\``), `shared-docs link for ${doc}`);
+      // The Runner copies agents/<role>/ elsewhere, so the doc must sit inside it.
+      await access(join(result.companyDir, 'agents', 'studio-navigator', 'docs', doc));
     }
     assert.match(agents, /Never guess/);
     assert.match(agents, /Workflow A, B or C/);
@@ -70,7 +71,7 @@ describe('Studio preset: Navigator and skill-size compatibility (offline)', () =
       join(result.companyDir, 'agents', 'studio-navigator', 'AGENTS.md'),
       'utf8',
     );
-    assert.ok(!agents.includes('Read: `../../docs/studio-workflow.md`'));
+    assert.ok(!agents.includes('Read: `docs/studio-workflow.md`'));
   });
 
   it('tells agents one consistent story about blockers and the delivery tasks', async () => {
