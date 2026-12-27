@@ -1,0 +1,167 @@
+# Studio Orchestration — Resumable Tasklist
+
+Status: **approved by the operator on 2026-12-27 (gate G0: phases 0 to 2). Approach B.**
+Date: 2026-12-27 · Baseline: Suite 0.9.5, `feat_studio_suite_rc2` at `3f79d95` · Target: Suite 0.9.6
+
+Any agent (Claude Code, Codex, another tool) or a person can continue this work from this file, Git and a shell. It needs no chat history and no tool-specific feature.
+
+## 1. State
+
+Update this block at every checkpoint.
+
+| Field | Value |
+|---|---|
+| Next task | T10 |
+| Waiting for | Nothing. Next gate: G1, before T30 |
+| Working branch and worktree | `feat_studio_orchestration` in `../studio-orchestration` |
+| Last checkpoint commit | See `git log -1` |
+| Task in progress, and by whom | None |
+| Exact next step | T10: write the interrupted-release test in `src/logic/studio-request-run.test.js` |
+
+## 2. How to resume
+
+1. Read `AGENTS.md`, then this file from the top.
+2. Run `git status --short` and `git log --oneline -5` in the worktree named above. If Git or a test disagrees with this file, trust Git and the test, and correct this file.
+3. If a task is `doing`, read its diff and run its check. If the check passes, close the task. If it fails, continue from "Exact next step". Never discard changes you did not make.
+4. Otherwise take the first `todo` task whose dependencies are all `done`. Set it to `doing` with your name. Only one task is `doing` at a time.
+5. For a behavior change, write the failing test first, then the smallest fix, then run the check.
+6. Record the evidence (command and result) in section 7 and update section 1. Commit code and this file together, one commit per task.
+7. Stop at every gate in section 5. A gate opens only on the operator's own words.
+
+Status values: `todo`, `doing`, `blocked` (say on what), `done` (evidence recorded), `dropped` (say why).
+
+## 3. What the evidence shows
+
+Read from a database backup and run logs of Studio R11 and from Paperclip source. No agent was run.
+
+| # | Finding | Evidence | Consequence |
+|---|---|---|---|
+| F1 | A Delivery with two native review stages cannot finish by itself. A native reviewer can record approval of the **final** stage only. | `STUA-40`: Code Reviewer approved stage 1 of 2 and got `409 native_run_status_reported_by_finish`. The rule is in the Core that R11 ran (`9c1fd24642`, `server/src/routes/issues.ts:15426-15432`) and in upstream master on 2026-12-27. | Use one native stage (T11) |
+| F2 | The deliveries closed by the reviewer's own approval had one stage. | `STUA-15`, `STUA-28`: one stage, approved by Code Reviewer. The second stage arrived in 0.9.4. | The closure record's "identical to the working design" is wrong |
+| F3 | A native reviewer cannot request changes on any stage. | Upstream issue 22494 is open; its fix, PR 22556, was closed without merging. | Rework must happen in tasks, before the stage (T12, T13) |
+| F4 | The reviewer's first call failed for a separate reason: it sent `expectedStatusVersion`. | Response: `422 expectedStatusVersion requires a status-only backlog-to-todo promotion` | Give the exact call (T13) |
+| F5 | Delivery did not stay with the CEO. Runs on it went CEO, CTO, Software Engineer. | `STUA-40` runs 21:42 to 21:51 UTC | Do not start the coordinator early (T12) |
+| F6 | The implementer closed the independent review and QA tasks. Both verdicts were already PASS and written by their owners. | Software Engineer set `STUA-43` and `STUA-44` to `done` at 21:51:21 UTC | Only the owner closes a verdict task (T13) |
+| F7 | Task dependencies worked. QA started 9 seconds after implementation ended. The Engineer run that overlapped QA was on Delivery. | Run times of `STUA-40`, `STUA-42`, `STUA-43` | CW-04 is an ownership problem, not a sequencing problem |
+| F8 | A release interrupted after the issue is created can never be resumed. | `src/logic/studio-request-run.js:246`; reproduced with a fake client | T10 |
+| F9 | Agents flatten to two levels: tasks they create under Delivery land beside it, under the Request. | 13 `parentAdjusted` events in Studio | Coordinate with blockers, not with parent and child |
+| F10 | The Core that R11 ran has no host-enforced run cap. v2026.1221.0 has one (`attempted_runs`). | `packages/shared/src/constants.ts` in both versions | T30, T32 |
+
+## 4. Design
+
+### Approaches
+
+| | A. Better text only | B. Wizard writes the task graph (recommended) | C. Own orchestrator |
+|---|---|---|---|
+| How | Keep the CEO building the tasks; fix stage and wording | On release, the Wizard creates the mandatory tasks and native blockers. Paperclip runs them. | A plugin service or external engine drives agents |
+| Gain | Smallest change | Same order every time; fewer coordinator runs; safe to repeat | Full control |
+| Cost | Ownership can drift again (F5, F6) | About three more issues to create and verify | Second scheduler and state store; repeats what Paperclip already does |
+| Verdict | Included in B | **Choose** | Rejected; the project rules forbid it |
+
+### Delivery flow
+
+```text
+Request
+├─ Discovery ─ [Gate 1] ─ Gate 2 (operator approves)
+└─ on "Release delivery" the Wizard creates:
+   Implementation (Engineer, ends with a commit)
+     ├─> Code review (Code Reviewer: PASS or FAIL)
+     └─> QA          (QA Engineer: PASS or FAIL)
+           └─> Delivery (CEO, woken only when both are done)
+                 ├─ any FAIL: new fix + review tasks, at most 2 rounds, then ask the operator
+                 └─ all PASS and commit present: finish ─> one native stage (Code Reviewer) ─> done
+```
+
+### Who keeps what
+
+| Need | While developing the Suite | While the Studio runs |
+|---|---|---|
+| Task list and order | This file | Paperclip issues and blockers |
+| Current state | Section 1 and Git | Issue status and execution state |
+| Hand-over between sessions | "Exact next step" | Native Continuation Summary and issue documents |
+| Waking the next worker | The operator or agent reading this file | Native blocker wake |
+| Independent check | T22 | Review and QA tasks, then the final native stage |
+| Stalled work | Section 2, step 3 | Native recovery and watchdog |
+| Spending limit | Gates | `attempted_runs` budget |
+
+### Trade-off to accept
+
+QA loses its native stage and becomes a task that blocks Delivery. Paperclip still holds Delivery until QA is done, but an agent with edit rights could remove a blocker. The final reviewer therefore checks that the QA verdict was written by the QA Engineer. Restore the QA stage when upstream lets native reviewers decide every stage.
+
+### Out of scope
+
+Changes to Paperclip Core, a new scheduler or state store, automatic gate approval, a live progress view, an idea pipeline, and parallel implementers.
+
+## 5. Gates
+
+| Gate | Opens | Allows | Does not allow |
+|---|---|---|---|
+| G0 | Before T00 | New worktree and branch; code, tests and docs in it; local commits; provider-free checks | Push, install, model runs, changes to R11 |
+| G1 | Before T30 | R11 backup, Core upgrade, installing 0.9.6 | Model runs |
+| G2 | Before T33 | The stated number of model runs, with the native cap active | Anything above the cap |
+| G3 | Before T42 | Each of push, merge and SoT update, named separately | Any one not named |
+
+## 6. Tasks
+
+Paths are relative to the repository root. "Logic" means `node --test src/logic/studio-request-run.test.js src/logic/studio-request.test.js src/logic/studio-suite.test.js`.
+
+### Phase 0: Prepare
+
+| ID | Status | Depends on | Work | Done when |
+|---|---|---|---|---|
+| T00 | done | G0 | Create the worktree from `3f79d95`, copy this file into it, install from the lockfile, record the baseline | `pnpm typecheck` exits 0; `pnpm test` 474 pass; `pnpm test:logic` 311 pass |
+
+### Phase 1: Let Delivery finish
+
+| ID | Status | Depends on | Work | Done when |
+|---|---|---|---|---|
+| T10 | todo | T00 | Make release resumable. If Delivery exists, verify it and complete the missing steps instead of returning early (`studio-request-run.js:246`). | A new test interrupts release after each create or assign call; a retry ends in one complete, assigned Delivery with no duplicates. Logic passes. |
+| T11 | todo | T00 | One native stage: Code Reviewer. Update `independentReviewPolicy`, its type file, the release checks, `studio-workflow.md`, the authority matrix, and the tests that expect two. | The built policy has exactly one stage; no text claims two host-enforced stages. Logic passes. |
+| T12 | todo | T10, T11 | On release, create Implementation, Code review, QA and Delivery with markers and native blockers. Assign Implementation last. Reuse the create, verify, assign pattern of `runStudioRequest`. Without a QA role, omit QA. | Tests cover order, blockers, retry, missing QA role, and that the CEO is not woken first. Logic passes. |
+| T13 | todo | T12 | Rewrite the task texts (CW-02, CW-03). Implementation: commit locally and give the hash; push only if a remote exists. Review and QA: verdict first, and only the owner closes the task. Delivery: stays with the CEO; rework limit of 2. Final reviewer: check who wrote the verdicts, then `PATCH /api/issues/{id}` with only `status: "done"` and `comment`, then `paperclip_finish`. | Tests assert each rule, and that no text mentions `expectedStatusVersion` as a field to send. Logic passes. |
+| T14 | todo | T00 | Tell native agents to report with `paperclip_finish` or `paperclip_block`, never by changing their own status. Add one paragraph in one place in `assemble.js` (the skill contract at line 713, or the generated `AGENTS.md` section near line 847); do not edit every role file. Fix the "must be pushed" rule in `github-repo` for repositories without a remote. | Every agent in an assembled Studio receives the paragraph; agents on other adapters keep the PATCH path. `pnpm test:logic` and `pnpm test` pass. |
+| T15 | todo | T00 | Warn only about roles that the chosen workflow and depth need (CW-01, `studio-request.js`). | A Lean request with an unneeded paused role shows no warning; a needed one still does. Logic passes. |
+| T16 | todo | T12 | Remove the contradiction in `studio-request-triage.md` about editing `blockedByIssueIds` (CW-04). | One rule remains: agents never change blockers the Wizard created; the CEO may add rework tasks. Template tests pass. |
+| T17 | todo | T00 | Remove the unsafe `http://localhost:3100` fallback (`worker.ts:698`, `worker.ts:3703`, `StepDone.tsx:428`). Compare `mydevelop` commit `3b6a263` first. | With no configured URL the Wizard stops with a clear message and contacts nothing. `pnpm test` passes. |
+| T18 | todo | T00 | Check whether native agents can open the shared docs (`../../docs/...`). Fix only if they cannot; `mydevelop` commit `5cf04e7` is one option. | Evidence recorded either way; if fixed, every doc link in an assembled Studio resolves. |
+
+T14, T15, T17 and T18 do not depend on each other. Do them in any order, one at a time.
+
+### Phase 2: Prove it without models
+
+| ID | Status | Depends on | Work | Done when |
+|---|---|---|---|---|
+| T20 | todo | T10 to T18 | Full checks, production build, package, inspect the packed manifest | Typecheck, both test suites and the build pass; package version is 0.9.6 |
+| T21 | todo | T20 | Real-host test on a disposable instance with no provider, on Core v2026.1221.0: request, Gate 2, release, forced interruption, retry | One graph with correct blockers and one stage; zero model runs; the instance is removed afterwards |
+| T22 | todo | T21 | Independent review of the full diff by an agent or person who did not write it | No open high-severity finding |
+
+T21 cannot prove F1 is solved, because the stage rule applies to native model runs only. T33 proves that.
+
+### Phase 3: Prove it with real agents
+
+| ID | Status | Depends on | Work | Done when |
+|---|---|---|---|---|
+| T30 | todo | T22, G1 | Back up R11 and rehearse the restore; upgrade Core to the v2026.1221.0 release | Studio starts, existing data is intact, no agent starts by itself |
+| T31 | todo | T30 | Install 0.9.6 and update the Studio company | Installed package matches the release checksum; Navigator stays available |
+| T32 | todo | T31 | Set a company-wide `attempted_runs` hard stop | The cap is active and read back before any run |
+| T33 | todo | T32, G2 | One small fix on a fresh test repository. Proposed cap: 12 runs (the last exercise used 18) | Delivery reaches `done` with no operator action after release; one commit; review and QA closed by their owners |
+| T34 | todo | T33 | A second small fix with a planted defect, plus one server restart during implementation. Proposed cap: 14 runs | The review fails first, rework follows, work resumes after the restart, no duplicate tasks |
+
+If T33 fails, record the cause, stop, and return to Phase 1. Do not raise the cap to push it through.
+
+### Phase 4: Release
+
+| ID | Status | Depends on | Work | Done when |
+|---|---|---|---|---|
+| T40 | todo | T33, T34 | Update `myCHANGELOG.md`, operations and compatibility docs; package, checksums, Git bundle | A clean restore from the bundle passes T20 |
+| T41 | todo | T40 | Write the proposed SoT correction: the cause of `STUA-40` (F1, F4), and CW-04 (F7) | Patch ready for the operator; nothing written to SoT |
+| T42 | todo | T41, G3 | Push, merge and SoT update, only those approved | The remote contains the approved commits |
+
+## 7. Evidence log
+
+Add one line per finished task: date, task, agent, commit, command, result.
+
+| Date | Task | Agent | Commit | Check and result |
+|---|---|---|---|---|
+| 2026-12-27 | Planning | Claude Code | None | Baseline `3f79d95`: typecheck 0; vitest 474 pass; logic 311 pass; findings F1 to F10 |
+| 2026-12-27 | T00 | Claude Code | This commit | `pnpm typecheck` 0; `pnpm test` 38 files, 474 pass; `pnpm test:logic` 311 pass |
