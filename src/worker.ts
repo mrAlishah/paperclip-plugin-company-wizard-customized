@@ -1682,11 +1682,25 @@ ${moduleNames.length > 0 ? moduleNames.map((mod) => `- ${mod}`).join('\n') : '- 
 
 const plugin = definePlugin({
   async setup(ctx) {
+    // Actions run with operator rights, but Paperclip also lets agents of the company
+    // call them. Register every action here so that an agent cannot borrow those rights.
+    const registerOperatorAction = (
+      key: string,
+      handler: (
+        params: Record<string, unknown>,
+        context: PluginPerformActionContext,
+      ) => Promise<unknown>,
+    ) =>
+      ctx.actions.register(key, async (params, context: PluginPerformActionContext) =>
+        context?.actor?.type === 'agent'
+          ? { error: 'Company Wizard actions are only for the operator, not for agents.' }
+          : handler(params, context),
+      );
     const registerAction = (
       key: string,
       handler: (params: Record<string, unknown>) => Promise<unknown>,
     ) => {
-      ctx.actions.register(key, async (params, context: PluginPerformActionContext) => {
+      registerOperatorAction(key, async (params, context: PluginPerformActionContext) => {
         const { credentials, instanceOrigin, ...actionParams } = params;
         if (credentials === undefined)
           return instanceOriginScope.run(instanceOrigin, () => handler(actionParams));
@@ -1760,7 +1774,7 @@ const plugin = definePlugin({
         }
       });
     };
-    ctx.actions.register('auth-options', async () => {
+    registerOperatorAction('auth-options', async () => {
       const cfg = ((await ctx.config.get()) ?? {}) as Record<string, string>;
       return {
         mode: cfg.paperclipEmail || cfg.paperclipPassword ? 'legacy' : 'browser',
@@ -1793,7 +1807,7 @@ const plugin = definePlugin({
     });
 
     // Refresh templates — delete cached dir so next load re-downloads from GitHub.
-    ctx.actions.register('refresh-templates', async () => {
+    registerOperatorAction('refresh-templates', async () => {
       try {
         const cfg = ((await ctx.config.get()) ?? {}) as Record<string, string>;
         // Refresh the SAME dir ensureTemplatesDir reads (Docker-aware) — previously
@@ -1807,7 +1821,7 @@ const plugin = definePlugin({
       }
     });
 
-    ctx.actions.register('sync-empty-templates', async (params) => {
+    registerOperatorAction('sync-empty-templates', async (params) => {
       try {
         const cfg = ((await ctx.config.get()) ?? {}) as Record<string, string>;
         const targetDir = syncEmptyTemplates(cfg, params.confirmation);
@@ -1823,7 +1837,7 @@ const plugin = definePlugin({
       }
     });
 
-    ctx.actions.register('check-update', async () => {
+    registerOperatorAction('check-update', async () => {
       try {
         const latestVersion = await fetchLatestPluginVersion();
 
@@ -2637,7 +2651,7 @@ const plugin = definePlugin({
     // AI chat action — proxies messages to the configured AI provider using a server-side key.
     // Keeps the API key server-side; the UI never touches it directly.
     // Returns { text, error? } — never throws, so the plugin host doesn't swallow the message in a 502.
-    ctx.actions.register('ai-chat', async (params) => {
+    registerOperatorAction('ai-chat', async (params) => {
       try {
         // Poll mode: return the status of a previously started async job.
         // Each poll returns immediately, so it never approaches the 30s RPC timeout.
@@ -2706,7 +2720,7 @@ const plugin = definePlugin({
     });
 
     // Lightweight config check — UI calls this on mount to show a warning before the user types.
-    ctx.actions.register('check-ai-config', async (params) => {
+    registerOperatorAction('check-ai-config', async (params) => {
       try {
         const cfg = ((await ctx.config.get()) ?? {}) as Record<string, unknown>;
         const companyId = typeof params.companyId === 'string' ? params.companyId : undefined;

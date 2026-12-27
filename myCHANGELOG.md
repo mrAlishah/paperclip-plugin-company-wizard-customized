@@ -14,6 +14,7 @@ Fork-specific changes. Upstream history stays in `CHANGELOG.md`.
 
 ### Fixed
 
+- **Agents cannot use operator actions** — the plugin refuses every action called by an agent; before, an agent key could reach actions such as approving hires.
 - **Paused roles** — Discovery warns only about roles the request needs.
 - **Paperclip URL** — the plugin no longer falls back to `http://localhost:3100`; it uses the configured URL or the instance that opened the wizard, and otherwise stops with an error.
 - **Shared documents** — each agent gets its own copy of the documents it links, so the links also open in the native Runner.

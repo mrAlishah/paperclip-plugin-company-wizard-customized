@@ -48,6 +48,29 @@ describe('action-scoped browser board authorization', () => {
     expect(await actions['auth-options']({})).toEqual({ mode: 'legacy', paperclipUrl: null });
   });
 
+  it('refuses every action when an agent is the caller', async () => {
+    // The worker acts with operator rights, so an agent could approve its own hires here.
+    const connect = vi.spyOn(PaperclipClient.prototype, 'connect');
+    const fetcher = vi.fn();
+    vi.stubGlobal('fetch', fetcher);
+    try {
+      const actions = await handlers({ paperclipUrl: 'https://paperclip.test' });
+      expect(Object.keys(actions)).toEqual(
+        expect.arrayContaining(['approve-pending-hires', 'studio-release-delivery', 'ai-chat']),
+      );
+      const agent = { type: 'agent', userId: null, agentId: 'agent-a', runId: 'run-a' };
+      for (const [key, action] of Object.entries(actions))
+        for (const params of [{}, { credentials: auth() }, { instanceOrigin: auth().origin }])
+          expect(await action(params, { actor: agent, companyId: 'company-a' }), key).toEqual({
+            error: expect.stringContaining('only for the operator'),
+          });
+      expect(connect).not.toHaveBeenCalled();
+      expect(fetcher).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it.each([
     { browser: null, context: actor() },
     { browser: auth(), context: undefined },
