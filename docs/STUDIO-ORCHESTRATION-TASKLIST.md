@@ -11,12 +11,12 @@ Update this block at every checkpoint.
 
 | Field | Value |
 |---|---|
-| Next task | T30 |
-| Waiting for | The operator: gate G1, before T30 |
+| Next task | T31 |
+| Waiting for | The operator: approve the Studio company update (second half of T31) |
 | Working branch and worktree | `feat_studio_orchestration` in `../studio-orchestration` |
 | Last checkpoint commit | See `git log -1` |
-| Task in progress, and by whom | None |
-| Exact next step | Ask the operator for gate G1, then T30: back up R11 and rehearse the restore |
+| Task in progress, and by whom | T31, Claude Code. Done: 0.9.6 installed on R11. Open: company update |
+| Exact next step | T31: update the Studio company, keeping the operator's Personal-SoT section of the CEO and the Navigator with `fileOverrides` |
 
 ## 2. How to resume
 
@@ -142,8 +142,8 @@ T21 cannot prove F1 is solved, because the stage rule applies to native model ru
 
 | ID | Status | Depends on | Work | Done when |
 |---|---|---|---|---|
-| T30 | todo | T23, G1 | Back up R11 and rehearse the restore; upgrade Core to the v2026.1221.0 release | Studio starts, existing data is intact, no agent starts by itself |
-| T31 | todo | T30 | Install 0.9.6 and update the Studio company | Installed package matches the release checksum; Navigator stays available |
+| T30 | done | T23, G1 | Back up R11 and rehearse the restore; upgrade Core to the v2026.1221.0 release | Studio starts, existing data is intact, no agent starts by itself |
+| T31 | doing | T30 | Install 0.9.6 and update the Studio company | Installed package matches the release checksum; agent settings unchanged; the hand-written Personal-SoT section is kept |
 | T32 | todo | T31 | Set a company-wide `attempted_runs` hard stop | The cap is active and read back before any run |
 | T33 | todo | T32, G2 | One small fix on a fresh test repository. Proposed cap: 12 runs (the last exercise used 18) | Delivery reaches `done` with no operator action after release; one commit; review and QA closed by their owners. Plant one defect, so that one verdict is FAIL and the rework round runs |
 | T34 | todo | T33 | A second small fix with a planted defect, plus one server restart during implementation. Proposed cap: 14 runs | The review fails first, rework follows, work resumes after the restart, no duplicate tasks |
@@ -179,3 +179,5 @@ Add one line per finished task: date, task, agent, commit, command, result.
 | 2026-12-27 | T21 | Claude Code | `git log --grep=T21` | Core v2026.1221.0 from npm, isolated HOME, no provider CLI, package 0.9.6 installed. Connection cut before every issue write (request 6 attempts, release 8) and after every issue write (11 and 9): one graph each, no duplicates, correct blockers, one stage. Scripted agents: Implementation, then Review and QA together, then Delivery, then the Code Reviewer's approval. No URL gives an error; the form works from the UI's own address. All agents on the `process` adapter, 0 tokens, 0 cents. Host stopped. Ruling: its files are deleted after T22, in case a review fix needs a retest |
 | 2026-12-27 | T22 | Claude Code | `git log --grep=T22` | Fresh reviewer: 0 critical, 5 important, 10 minor. All 5 fixed, each with a test that failed first; minor 2, 3 and 4 raised and fixed with them (same rework path). typecheck 0; logic 355 pass; vitest 490 pass. Rebuilt package retested on Core v2026.1221.0: leftover 0.9.5 Delivery, cancelled tasks and hand-assigned Implementation all end in one graph; 0 tokens. Test host stopped and deleted. Ruling: no second review of the fixes; tests and the host cover them. Minor (deferred): Core can return an agent's open task with the same title and parent, so check the marker; the URL error has no hint for `*.localhost` or mapped ports; a paused Engineer is reported only at release; `IssueKey` type and a JSDoc example are stale; `LEGACY_SHARED_DOCS_INTRO` is unused here |
 | 2026-12-27 | T23 | Claude Code | `git log --grep=T23` | One guard around every action registration; the test goes over all registered actions and failed first. typecheck 0; logic 355 pass; vitest 491 pass. Disposable host, Core v2026.1221.0, rebuilt package (sha256 5a5e1def23b4): an agent key was refused by all 18 actions on both routes, the operator's calls worked. Host deleted. Limit: on a `local_trusted` instance, such as R11, Core treats a local request without a key as the operator; the plugin cannot change that |
+| 2026-12-27 | T30 | Claude Code | `git log --grep=T30` | Cold copy of R11 and of the agent instruction folders in `~/paperclip-recovery/studio-r11-pre-core-2026.1221.0-20261227` (56,349 files, checksums equal, ROLLBACK.md). Rehearsed on sealed copies (no internet, no writes to real files): the copy on the old Core `9c1fd24642` and on v2026.1221.0 gave the same 26 agents, tasks and 116 runs. Then R11: Core v2026.1221.0 from npm, pinned in `core/2026.1221.0`, 22 migrations, data unchanged, 0 new runs, nothing queued. Ruling: the start script no longer uses the shared source checkout, because that checkout had moved to another commit. Report-only, Core: the check for agent processes does not work on this macOS (`netstat` prints `pid`, Core looks for `process:pid`), so an agent process without a key counts as the operator; the Navigator is still stuck in `pausing` (`native_stop_unproven`), as before the upgrade |
+| 2026-12-27 | T31 (part) | Claude Code | `git log --grep=T31` | 0.9.6 on R11: installed files equal the package (sha256 5a5e1def23b4, kept in `~/paperclip-releases/studio-0.9.6`), one restart needed, wizard page opens, connection check ok. Company update rehearsed twice on a sealed copy: 13 agents updated, no new agent, settings identical, every linked document exists, 0 runs. It adds 3 unassigned setup tasks each time and drops hand-written text from `AGENTS.md` unless it is passed in `fileOverrides`; the only such text is "Personal-SoT Integration" in the CEO and the Navigator |
