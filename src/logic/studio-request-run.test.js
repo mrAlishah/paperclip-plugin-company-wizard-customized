@@ -598,6 +598,41 @@ describe('proportional orchestration policy (Suite 0.9.4)', () => {
     assert.match(discovery.description, /not available \(paused or not approved\): cto/);
   });
 
+  for (const [workflow, paused, warned] of [
+    ['existing_repo', 'product-owner', false],
+    ['existing_source', 'product-owner', false],
+    ['new_idea', 'product-owner', true],
+    ['existing_repo', 'cto', true],
+  ])
+    it(`${warned ? 'warns' : 'stays silent'} about a paused ${paused} for ${workflow}`, async () => {
+      const client = fakeClient({
+        agents: withQa().map((a) => (a.role === paused ? { ...a, status: 'paused' } : a)),
+      });
+      const result = await runStudioRequest(client, 'co', {
+        ...input,
+        workflow,
+        projectId: 'project-1',
+        requestKey: 'req-policy-0007',
+      });
+      assert.equal(result.error, undefined);
+      const discovery = [...client.issues.values()].find((i) => i.title.startsWith('Discovery'));
+      assert.equal(discovery.description.includes(`not approved): ${paused}`), warned);
+    });
+
+  it('lets a trivially small repository change continue without a paused CTO', async () => {
+    const client = fakeClient({
+      agents: withQa().map((a) => (a.role === 'cto' ? { ...a, status: 'paused' } : a)),
+    });
+    await runStudioRequest(client, 'co', {
+      ...input,
+      workflow: 'existing_repo',
+      projectId: 'project-1',
+      requestKey: 'req-policy-0008',
+    });
+    const discovery = [...client.issues.values()].find((i) => i.title.startsWith('Discovery'));
+    assert.match(discovery.description, /If the change is trivially small, continue without it/);
+  });
+
   it('preserves the human approval gates (operator-only approval stages)', async () => {
     const client = fakeClient({ agents: withQa() });
     await runStudioRequest(client, 'co', {

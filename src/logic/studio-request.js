@@ -139,10 +139,17 @@ export function buildStudioRequestPlan(input, team) {
         ? 'Delegate the technical assessment to the CTO unless the change is trivially small.'
         : 'Delegate the technical assessment and plan to the CTO.',
     );
-  const missing = (t.unavailableRoles || []).filter((r) => r !== 'code-reviewer');
+  // Warn only about roles this workflow uses: a warning about any other paused role
+  // made the CEO stop and wait for someone it did not need.
+  const needed = ['cto', ...(i.workflow === 'new_idea' ? ['product-owner'] : [])];
+  const missing = (t.unavailableRoles || []).filter((r) => needed.includes(r));
   if (missing.length)
     delegation.push(
-      `These roles exist but are not available (paused or not approved): ${missing.join(', ')}. Their work falls back to you only for coordination; ask the operator to resume the ones this request needs, then stop.`,
+      `This request needs roles that exist but are not available (paused or not approved): ${missing.join(', ')}. ${
+        i.workflow === 'existing_repo'
+          ? 'If the change is trivially small, continue without it. Otherwise ask'
+          : 'Ask'
+      } the operator in one comment to resume them, then stop.`,
     );
   add({
     key: 'discovery',
