@@ -55,7 +55,7 @@ function isEnrichmentFragment(name) {
 }
 
 const SHARED_DOCS_INTRO =
-  'Reference docs relevant to your role. These paths, like `HEARTBEAT.md`, `SOUL.md` and `TOOLS.md`, are relative to this AGENTS.md — under the Paperclip runner that is your read-only instruction root, not your working directory. The company keeps the editable originals in its `docs/` folder.';
+  'Reference docs relevant to your role. These paths, like `HEARTBEAT.md`, `SOUL.md` and `TOOLS.md`, are relative to this AGENTS.md — under the Paperclip runner that is your read-only instruction root, not your working directory. The company keeps the originals in its `docs/` folder; changing an original does not update these copies.';
 const LEGACY_SHARED_DOCS_INTRO =
   'Reference docs relevant to your role (paths are relative to this AGENTS.md, in the shared company docs dir):';
 

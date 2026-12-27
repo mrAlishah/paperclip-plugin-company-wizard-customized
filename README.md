@@ -60,7 +60,7 @@ Requires Node **24.11+**, matching the current Paperclip SDK/shared runtime requ
 
 - **Broken `$AGENT_HOME` references** rewritten to absolute paths under `companyDir/agents/<role>/` and `companyDir/docs/` — `AGENT_HOME` points to a per-agent workspace dir that does not contain provisioned files
 - **Shared docs scoped per role** — each agent's AGENTS.md now lists only docs from modules relevant to that role (CEO still sees all); previously every agent was told to read every module's docs
-- **Doc references use relative paths** (`docs/<file>`) instead of absolute paths that baked in the collision-suffixed company directory name
+- **Doc references use relative paths** (`docs/<file>`) instead of absolute paths that baked in the collision-suffixed company directory name. Each agent has its own copy in `agents/<role>/docs/`, because Paperclip's native Runner bundles only that folder. After provisioning, change a document in the company's `docs/` folder **and** in the copies of the agents that should follow it
 - Duplicate bootstrap issues (same title from module + preset) are now deduplicated; preset issue wins
 - CFO role removed — was orphaned (no preset, no capability, never activated)
 - **PR bodies and comments use `--body-file`** — review skills posted GitHub PR bodies and comments with inline `gh pr … --body "..."`, where a double-quoted shell string keeps `\n` literal, so multi-line Markdown rendered as literal `text\ntext`. All PR-review guidance now writes Markdown to a file and uses `--body-file`, with a verdict-heading comment template documented in `pr-conventions.md`

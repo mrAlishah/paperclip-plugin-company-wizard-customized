@@ -33,9 +33,9 @@ Artifact policy values: `required`, `auto`, `on_demand`, `off`, `inherit`. Manda
 
 Specialists: Market Researcher (market, competitors, provenance), UX Researcher (users, usability), Product Owner (definition, acceptance), UI Designer (prototype), CTO (architecture), Engineer (implementation), QA, Security Engineer (by risk), Code Reviewer (independent review, never the author), DevOps (release), Technical Writer. Involve only those the request and risk justify; route through yourself when a role is absent.
 
-Authority (matrix version 1, **not approved by an operator**): all gates are decided by the operator. Delegated and automatic gates are restricted. Scope expansion, merge, deployment, spending, security decisions and any change to gates, blockers or this matrix are operator decisions. Agents never grant themselves privileges.
+Authority (matrix version 1, **not approved by an operator**): all gates are decided by the operator. Delegated and automatic gates are restricted. Scope expansion, merge, deployment, spending, security decisions and any change to gates, to this matrix or to a blocker you did not create are operator decisions; the only exception is the rework round described under Blockers. Agents never grant themselves privileges.
 
-Enforcement limits: Paperclip enforces the operator's approval on gate issues, but agents with issue access can edit blockers and policies or create unblocked issues. This process is guidance, not a security boundary. Never do these things.
+Enforcement limits: Paperclip enforces the operator's approval on gate issues, but agents with issue access can edit blockers and policies or create unblocked issues. This process is guidance, not a security boundary. Never use that access to get around a gate or a blocker.
 
 Gate brief: write what is proposed, evidence as links, alternatives, risks, open questions and the exact decision requested; then mark the gate issue done so Paperclip routes it to the operator. A brief is not an approval.
 

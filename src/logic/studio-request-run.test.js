@@ -280,6 +280,100 @@ describe('releaseStudioDelivery', () => {
           assert.equal(client.issues.size, 5 + 4, 'no duplicates');
         });
 
+  const deliveryTasks = (client) =>
+    [...client.issues.values()].filter((i) =>
+      /:(implementation|review|qa|delivery) -->/.test(i.description),
+    );
+
+  it('completes a release that an earlier version left half done', async () => {
+    const { client, root } = await approvedRequest(undefined, withQa());
+    const twoStages = {
+      stages: ['cr-1', 'qa-1'].map((agentId) => ({
+        type: 'review',
+        participants: [{ type: 'agent', agentId }],
+      })),
+    };
+    await client.createIssue('co', {
+      title: 'Delivery',
+      description: '<!-- studio-request:req-release-0001:delivery -->\nold text',
+      parentId: root.id,
+      executionPolicy: twoStages,
+    });
+    const result = await releaseStudioDelivery(client, 'co', {
+      requestIdentifier: root.identifier,
+    });
+    assert.equal(result.error, undefined);
+    assert.deepEqual(graph(client), fullGraph);
+    const delivery = deliveryTasks(client).find((i) => i.title === 'Delivery');
+    assert.ok(hasIndependentReviewStage(delivery.executionPolicy, 'cr-1'));
+    assert.doesNotMatch(delivery.description, /old text/);
+  });
+
+  for (const [change, first, second] of [
+    [
+      'the Code Reviewer was replaced',
+      withQa(),
+      withQa().map((a) => (a.id === 'cr-1' ? { ...a, id: 'cr-2' } : a)),
+    ],
+    ['a QA Engineer was hired', team(), withQa()],
+  ])
+    it(`resumes an interrupted release after ${change}`, async () => {
+      const { client, root } = await approvedRequest(undefined, first);
+      failOnce(client, 'updateIssue', 1, { afterEffect: false });
+      const release = () =>
+        releaseStudioDelivery(client, 'co', { requestIdentifier: root.identifier });
+      assert.match((await release()).error, /network timeout/);
+      client.listAgents = async () => second;
+      assert.equal((await release()).error, undefined);
+      const reviewer = second.find((a) => a.metadata.templateRole === 'code-reviewer').id;
+      assert.deepEqual(graph(client), {
+        ...fullGraph,
+        'Code review': { owner: reviewer, blockedBy: ['Implementation'] },
+      });
+      const delivery = deliveryTasks(client).find((i) => i.title === 'Delivery');
+      assert.ok(hasIndependentReviewStage(delivery.executionPolicy, reviewer));
+    });
+
+  it('starts over when the operator cancelled every task of an interrupted release', async () => {
+    const { client, root } = await approvedRequest(undefined, withQa());
+    failOnce(client, 'createIssue', 3, { afterEffect: false });
+    const release = () =>
+      releaseStudioDelivery(client, 'co', { requestIdentifier: root.identifier });
+    await release();
+    const old = deliveryTasks(client);
+    for (const issue of old) issue.status = 'cancelled';
+    for (const expected of ['released', 'alreadyReleased'])
+      assert.equal((await release())[expected], true);
+    const fresh = deliveryTasks(client).filter((i) => i.status !== 'cancelled');
+    assert.equal(fresh.length, 4);
+    assert.ok(fresh.every((i) => i.assigneeAgentId));
+    assert.ok(old.every((i) => !i.assigneeAgentId));
+  });
+
+  it('starts nothing and names the task when only some were cancelled', async () => {
+    const { client, root } = await approvedRequest(undefined, withQa());
+    failOnce(client, 'updateIssue', 1, { afterEffect: false });
+    const release = () =>
+      releaseStudioDelivery(client, 'co', { requestIdentifier: root.identifier });
+    await release();
+    deliveryTasks(client).find((i) => i.title === 'Code review').status = 'cancelled';
+    const result = await release();
+    assert.match(result.error, /Code review.*cancelled/);
+    assert.ok(deliveryTasks(client).every((i) => !i.assigneeAgentId));
+  });
+
+  it('adds the missing tasks when someone assigned Implementation by hand', async () => {
+    const { client, root } = await approvedRequest(undefined, withQa());
+    failOnce(client, 'createIssue', 2, { afterEffect: false });
+    const release = () =>
+      releaseStudioDelivery(client, 'co', { requestIdentifier: root.identifier });
+    await release();
+    deliveryTasks(client)[0].assigneeAgentId = 'eng-1';
+    assert.equal((await release()).released, true);
+    assert.deepEqual(graph(client), fullGraph);
+    assert.equal((await release()).alreadyReleased, true);
+  });
+
   it('leaves a Delivery released by an earlier version alone', async () => {
     const { client, root } = await approvedRequest(undefined, withQa());
     await client.createIssue('co', {
@@ -374,6 +468,11 @@ describe('delivery task texts', () => {
       assert.match(text, /Do not change the code/);
     }
     assert.match(review, /Do not merge/);
+    for (const text of [review, qa]) {
+      // Paperclip refuses a done report that lists a failed check, which would hide a FAIL.
+      assert.match(text, /refuses a done report that lists a failed check/);
+      assert.match(text, /the fix task in a rework round/);
+    }
     assert.match(qa, /edge-case table/);
     assert.match(qa, /real browser, or DOM simulation/);
   });
@@ -384,8 +483,12 @@ describe('delivery task texts', () => {
     assert.match(delivery, /written by Code Reviewer \(agent cr-1\)/);
     assert.match(delivery, /written by QA Engineer \(agent qa-1\)/);
     assert.match(delivery, /fix task for Software Engineer \(agent eng-1\)/);
+    assert.match(delivery, /latest verdict/);
     assert.match(delivery, /At most 2 rework rounds/);
     assert.match(delivery, /ask the operator/);
+    // "Stop" alone could be reported as done, which would close an undelivered request.
+    for (const text of Object.values(texts({ cto: null, productOwner: null })))
+      assert.doesNotMatch(text, /(once|comment|say so) and stop/);
   });
 
   it('gives the final reviewer the one request Paperclip accepts, and no other field', () => {

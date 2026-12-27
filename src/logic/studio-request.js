@@ -243,7 +243,7 @@ const implementationText = ({ cto, productOwner }) => {
     '- When it works, commit your work locally and check that `git status --short` shows nothing of yours left. The next agents see only what is committed.',
     '- Post one comment with the commit hash, what changed, and the tests you ran with their results. Then report this task done.',
     '- Push or open a pull request only if the project has a remote and its workflow asks for it. Do not merge or deploy.',
-    `- If the approved plan leaves a question open: ${advisers.length ? `send ${advisers.join(' and ')} in a new task for that agent, and report this task as blocked by it` : 'ask the operator in one comment and stop'}.`,
+    `- If the approved plan leaves a question open: ${advisers.length ? `send ${advisers.join(' and ')} in a new task for that agent, and report this task as blocked by it` : 'ask the operator in one comment and report this task as blocked'}.`,
     '- Do not add review stages to this task. Code review and QA are their own tasks and start when this one is done.',
     '- Never change, close or reassign the Code review, QA or Delivery tasks. You wrote the change, so you cannot judge it.',
     `- ${BLOCKED_RULE}`,
@@ -254,14 +254,14 @@ const implementationText = ({ cto, productOwner }) => {
 
 /** Shared by code review and QA: how a verdict is given and who may close the task. */
 const verdictRules = [
-  '- Check the commit named in the Implementation task. No commit is a FAIL. Do not change the code.',
+  '- Check the commit named in the task that blocked this one: Implementation, or the fix task in a rework round. No commit is a FAIL. Do not change the code.',
   '- Post one comment that starts with `VERDICT: PASS` or `VERDICT: FAIL`, followed by the evidence.',
-  '- Both verdicts complete this task: its goal is the verdict, not a fixed change. In your completion report mark that goal as met, and keep the findings in the comment instead of listing them as remaining work.',
+  '- Both verdicts complete this task: its goal is the verdict, not a fixed change. In your completion report mark that goal as met, and keep the findings in the comment instead of listing them as remaining work. Paperclip refuses a done report that lists a failed check or an open request, so under verification list only checks of this task itself, such as that the verdict is posted; failing tests of the product belong in the comment.',
   '- Only you close this task. Do not reassign it, and do not create fix tasks; the owner of Delivery does that.',
 ];
 
 const reviewText = () => [
-  'Review the finished implementation independently. You did not write it; if you did, say so and stop.',
+  'Review the finished implementation independently. If you wrote it, say so in one comment and report this task as blocked.',
   '',
   ...verdictRules,
   '- Give each finding a file and line, what goes wrong and how serious it is. Run the tests yourself.',
@@ -286,24 +286,24 @@ const deliveryText = ({ engineer, reviewer, qa }) => {
   return [
     'You own this task until it is done: never reassign it, and do not do the work of a specialist yourself. It reaches you when code review and QA are done.',
     '',
-    '1. Read the verdicts. Count only:',
+    '1. Read the verdicts. Count only the latest verdict of each, and only:',
     `   - a code review verdict written by ${reviewer};`,
     qa
       ? `   - a QA verdict written by ${qa}.`
       : '   - this company has no QA Engineer role (not provisioned), so the code review must include the test evidence. Ask the operator for anything it cannot cover.',
     '2. Any FAIL, a missing verdict, or no commit: create one fix task for ' +
-      `${engineer} with the findings, then one new review task for ${again}, blocked by the fix. Give them the same rules as the original tasks. Add the new review tasks as blockers of this task and report it as blocked by them.`,
-    '3. At most 2 rework rounds. After that ask the operator in one comment and stop.',
+      `${engineer} with the findings, then one new review task for ${again}, blocked by the fix. Give them the same rules as the original tasks. The new verdicts replace the old ones. Add the new review tasks as blockers of this task and report it as blocked by them.`,
+    '3. At most 2 rework rounds. After that ask the operator in one comment and report this task as blocked.',
     '4. All PASS: post a short summary with the commit hash, the verdicts and the kind of test evidence, then report this task done. Paperclip then asks the Code Reviewer for the final approval.',
     '',
-    'Do not create tasks for agents that are paused or not approved; ask the operator once and stop.',
+    'Do not create tasks for agents that are paused or not approved; ask the operator in one comment and report this task as blocked.',
     '',
     `## Final approval, for ${reviewer}`,
     '',
     'This part is for you when Paperclip asks you to review this task. Confirm that the verdicts were written by the agents named above and that the commit has not changed since. Do not repeat the full review.',
     '',
     '- To approve, send `PATCH /api/issues/{id}` for this task with exactly `{"status":"done","comment":"<your decision and the evidence you checked>"}` and no other field. Then end your run with `paperclip_finish` if you have that tool.',
-    '- If you cannot approve, report the reason with `paperclip_block`. The native Runner cannot send a task back from this stage. Without that tool, request changes with status `in_progress` and a comment.',
+    '- If you cannot approve, report the reason with `paperclip_block` and name the operator as the one to decide. The native Runner cannot send a task back from this stage. Without that tool, request changes with status `in_progress` and a comment.',
     '',
     TASK_RULE,
   ];

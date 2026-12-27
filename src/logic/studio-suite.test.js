@@ -84,6 +84,23 @@ describe('Studio preset: Navigator and skill-size compatibility (offline)', () =
       assert.match(text, /Never change a blocker you did not create/);
       assert.match(text, /Implementation → Code review and QA → Delivery/);
     }
+    const matrix = await readFile(
+      join(result.companyDir, 'docs', 'studio-authority-matrix.md'),
+      'utf8',
+    );
+    // Every text that reserves blockers for the operator must allow the rework round,
+    // or a careful CEO never links the new review tasks and Delivery is never woken.
+    for (const text of [skill, matrix])
+      for (const line of text.split('\n').filter((l) => /changing gate|change to gates/i.test(l)))
+        assert.match(line, /rework round/);
+    assert.doesNotMatch(skill, /Never do these things/);
+    assert.doesNotMatch(doc, /Every code change goes through the pull request workflow/);
+  });
+
+  it('says that a changed company document must be changed in the agent copies too', async () => {
+    const { result } = await assembleStudio(outputDir);
+    const agents = await readFile(join(result.companyDir, 'agents', 'ceo', 'AGENTS.md'), 'utf8');
+    assert.match(agents, /does not update these copies/);
   });
 
   it('tells every agent to report status with the finish tools when it has them', async () => {

@@ -11,7 +11,7 @@ Gate decisions in this release are made by the operator (`human`). The `delegate
 - Merge, deployment and release authorization.
 - Spending, budget and security decisions.
 - Any irreversible or external-facing action.
-- Changing gate modes, blockers or this matrix.
+- Changing gate modes, this matrix or a blocker you did not create. One exception: the owner of Delivery adds the new review and QA tasks of a rework round as blockers of Delivery.
 
 ## Agent authority
 

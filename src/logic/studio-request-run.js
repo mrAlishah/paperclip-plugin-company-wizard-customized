@@ -51,13 +51,20 @@ function verifyIssue(spec, issue, ids, companyId) {
   return null;
 }
 
-/** Issue ids an earlier, possibly interrupted attempt already created, by spec key. */
+/**
+ * Issue ids an earlier, possibly interrupted attempt already created, by spec key.
+ * A cancelled issue is returned only when there is no other one for its key.
+ */
 async function findExisting(client, companyId, requestKey, keys) {
   const listed = await client.listIssues(companyId, { q: requestKey });
   const ids = {};
   for (const issue of Array.isArray(listed) ? listed : [])
     for (const key of keys)
-      if (issue?.description?.includes(studioIssueMarker(requestKey, key))) ids[key] = issue.id;
+      if (
+        issue?.description?.includes(studioIssueMarker(requestKey, key)) &&
+        (!ids[key] || issue.status !== 'cancelled')
+      )
+        ids[key] = issue.id;
   return ids;
 }
 
@@ -78,6 +85,20 @@ async function createMissing(client, companyId, specs, ids, created) {
     });
     ids[spec.key] = issue.id;
     created.push(issue.id);
+  }
+}
+
+/** Bring issues of an earlier attempt in line with the plan. Only call it while no work can start. */
+async function updateLeftovers(client, companyId, specs, ids) {
+  for (const spec of specs) {
+    const issue = await client.getIssue(ids[spec.key]);
+    if (issue.description === spec.description && !verifyIssue(spec, issue, ids, companyId))
+      continue;
+    await client.updateIssue(issue.id, {
+      description: spec.description,
+      blockedByIssueIds: spec.blockedByKeys.map((k) => ids[k]),
+      executionPolicy: spec.executionPolicy ?? null,
+    });
   }
 }
 
@@ -208,6 +229,8 @@ export async function runStudioRequest(client, companyId, input, { templateVersi
   }
 }
 
+const isOwned = (issue) => Boolean(issue?.assigneeAgentId || issue?.assigneeUserId);
+
 const docField = (body, name) =>
   body?.match(new RegExp(`^- ${name}: (.+)$`, 'm'))?.[1]?.trim() ?? null;
 
@@ -216,7 +239,8 @@ const docField = (body, name) =>
  * Paperclip lets agents edit blockers and policies, so a pre-created Delivery
  * issue could be opened without the operator. Here the runtime-written decision
  * state is verified first, and no delivery issue exists before that. Releasing
- * again after an interruption completes the same graph.
+ * again after an interruption completes the same graph, also when an earlier
+ * version started it or the team changed in between.
  */
 export async function releaseStudioDelivery(client, companyId, { requestIdentifier } = {}) {
   try {
@@ -238,19 +262,25 @@ export async function releaseStudioDelivery(client, companyId, { requestIdentifi
     if (!approver)
       return { error: 'The request records no operator approver; it cannot be released.' };
 
-    const ids = await findExisting(client, companyId, requestKey, [
-      'gate2',
-      'implementation',
-      'review',
-      'qa',
-      'delivery',
-    ]);
+    const taskKeys = ['implementation', 'review', 'qa', 'delivery'];
+    const ids = await findExisting(client, companyId, requestKey, ['gate2', ...taskKeys]);
     if (!ids.gate2) return { error: 'Gate 2 of this request could not be found.' };
-    // Implementation is assigned last, so an assigned one means the release finished.
+    const prior = {};
+    for (const key of taskKeys) if (ids[key]) prior[key] = await client.getIssue(ids[key]);
+    const cancelled = Object.values(prior).filter((i) => i.status === 'cancelled');
+    if (cancelled.length && cancelled.length < Object.keys(prior).length)
+      return {
+        error: `${cancelled.map((i) => i.title).join(' and ')} of this request was cancelled. Reopen it in Paperclip, or cancel the other delivery tasks too and release again to start over.`,
+        deliveryIssueId: ids.delivery,
+      };
+    if (cancelled.length)
+      for (const key of taskKeys) {
+        delete prior[key];
+        delete ids[key];
+      }
     // Suite 0.9.5 and earlier created Delivery alone.
-    const lastStep = ids.implementation ?? ids.delivery;
-    const prior = lastStep && (await client.getIssue(lastStep));
-    if (prior?.assigneeAgentId || prior?.assigneeUserId)
+    const wholeGraph = prior.implementation ? prior.review && prior.delivery : prior.delivery;
+    if (wholeGraph && Object.values(prior).every(isOwned))
       return { deliveryIssueId: ids.delivery, alreadyReleased: true };
 
     const g = await client.getIssue(ids.gate2);
@@ -303,6 +333,14 @@ export async function releaseStudioDelivery(client, companyId, { requestIdentifi
     });
     ids.request = root.id;
     await createMissing(client, companyId, specs, ids, []);
+    // Implementation blocks the rest and is assigned last: until then nothing has started.
+    if (!isOwned(prior.implementation))
+      await updateLeftovers(
+        client,
+        companyId,
+        specs.filter((spec) => prior[spec.key]),
+        ids,
+      );
     const { current, problem } = await readBack(client, companyId, specs, ids);
     if (problem)
       return {

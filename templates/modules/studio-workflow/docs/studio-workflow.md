@@ -80,7 +80,7 @@ The brief owner for a gate writes a decision brief in the gate issue: what is pr
 
 ## Production code
 
-Production coding starts only after Gate 2 is approved. Every code change goes through the pull request workflow with a non-author Code Reviewer stage. If no eligible reviewer exists, stop and ask the CEO; do not self-approve or self-merge in a Studio company. Merge and deployment authorization are separate operator decisions.
+Production coding starts only after Gate 2 is approved. A non-author Code Reviewer reviews every code change: in the Code review task of a Delivery, or in the pull request workflow for other work. If no eligible reviewer exists, stop and ask the CEO; do not self-approve or self-merge in a Studio company. Merge and deployment authorization are separate operator decisions.
 
 ## Limits of enforcement
 
