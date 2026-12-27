@@ -8,16 +8,9 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { join } from 'node:path';
-import {
-  skillSlug,
-  humanizeSkillName,
-  buildCompanySkillSet,
-  WIZARD_SKILL_MARKER,
-} from './resolve.js';
-import { routineConcurrencyPolicy, routineTitle, routineUsesProjectWorkspace } from './routines.js';
-import { isIdleProvisioning } from './provisioning-policy.js';
+import { skillSlug, humanizeSkillName, buildCompanySkillSet } from './resolve.js';
 import { loadExternalSkill } from './external-skills.js';
-import { resolveEffectiveGates } from './studio-gates.js';
+import { routineConcurrencyPolicy, routineTitle, routineUsesProjectWorkspace } from './routines.js';
 import {
   normalizeExecutionWorkspacePolicy,
   executionWorkspacePolicyFields,
@@ -62,7 +55,7 @@ function isEnrichmentFragment(name) {
 }
 
 const SHARED_DOCS_INTRO =
-  'Reference docs relevant to your role. These paths, like `HEARTBEAT.md`, `SOUL.md` and `TOOLS.md`, are relative to this AGENTS.md — under the Paperclip runner that is your read-only instruction root, not your working directory. The company keeps the editable originals in its `docs/` folder.';
+  'Reference docs relevant to your role. These paths, like `HEARTBEAT.md`, `SOUL.md` and `TOOLS.md`, are relative to this AGENTS.md — under the Paperclip runner that is your read-only instruction root, not your working directory. The company keeps the originals in its `docs/` folder; changing an original does not update these copies.';
 const LEGACY_SHARED_DOCS_INTRO =
   'Reference docs relevant to your role (paths are relative to this AGENTS.md, in the shared company docs dir):';
 
@@ -135,6 +128,7 @@ function normalizeExecutionBaseRef(ref, fallbackRef) {
  * @param {string[]} opts.extraRoleNames
  * @param {Array} opts.inlineGoals - Inline goals from preset/modules (from collectGoals)
  * @param {Array} [opts.presetIssues] - Initial issues from the selected preset
+ * @param {boolean} [opts.skipModuleIssues] - Do not queue module-level issues (idle presets create work only on request)
  * @param {Array} [opts.presetRoutines] - Initial routines from the selected preset
  * @param {Array} [opts.presetLabels] - Explicit labels from the selected preset
  * @param {boolean} [opts.enableIsolatedWorktrees] - Admin setting: when true, external-repo projects keep their isolated git_worktree executionWorkspacePolicy; when false (default), agents share the project workspace. Fresh local repos never use isolated worktrees regardless.
@@ -142,8 +136,6 @@ function normalizeExecutionBaseRef(ref, fallbackRef) {
  * @param {string} [opts.gitUserName] - Git user name for initial commit (falls back to "Paperclip Bootstrap")
  * @param {string} [opts.gitUserEmail] - Git user email for initial commit (falls back to "bootstrap@paperclip.local")
  * @param {string} [opts.existingCompanyId] - Existing company being extended; reuse it in bootstrap instructions.
- * @param {object} [opts.provisioningPolicy] - Opt-in idle provisioning from resolveProvisioningPolicy(); null keeps legacy output.
- * @param {object} [opts.studioGates] - Gate 1/Gate 2 decision modes for the studio-workflows module (defaults: human).
  * @param {string} opts.outputDir
  * @param {string} opts.templatesDir
  * @param {(line: string) => void} opts.onProgress
@@ -162,8 +154,7 @@ export async function assembleCompany({
   presetIssues = [],
   presetRoutines = [],
   presetLabels = [],
-  provisioningPolicy = null,
-  studioGates = null,
+  skipModuleIssues = false,
   enableIsolatedWorktrees = false,
   enableEnrichedPersonas = true,
   gitUserName,
@@ -494,6 +485,16 @@ export async function assembleCompany({
 
   const skillRecords = [];
 
+  // Compatibility policy: a selected module may declare `"fallbackSkills": "primary-only"`.
+  // Fallback skills are then not installed on safety-net roles while a primary owner is
+  // present. Each assigned skill adds a bundle path to the runner's launch arguments
+  // (hard-capped, see docs/STUDIO-OPERATIONS.md), and the Studio CEO overflowed it.
+  let primaryOnlyFallbacks = false;
+  for (const moduleName of moduleNames) {
+    const meta = await readJson(join(templatesDir, 'modules', moduleName, 'module.meta.json'));
+    if (meta?.fallbackSkills === 'primary-only') primaryOnlyFallbacks = true;
+  }
+
   for (const moduleName of moduleNames) {
     const moduleDir = join(templatesDir, 'modules', moduleName);
     if (!(await exists(moduleDir))) {
@@ -517,7 +518,7 @@ export async function assembleCompany({
     }
 
     // Collect issues (backward compat: read tasks[] if issues[] not present)
-    const moduleIssues = moduleJson?.issues || moduleJson?.tasks || [];
+    const moduleIssues = skipModuleIssues ? [] : moduleJson?.issues || moduleJson?.tasks || [];
     for (const issue of moduleIssues) {
       const titleKey = normalizeIssueTitle(issue.title);
       if (titleKey && seenIssueTitles.has(titleKey)) {
@@ -562,6 +563,8 @@ export async function assembleCompany({
         if (routine.assignTo && allRoles.has(routine.assignTo)) moduleRoles.add(routine.assignTo);
       }
       for (const r of moduleJson?.activatesWithRoles ?? []) if (allRoles.has(r)) moduleRoles.add(r);
+      // docRoles: roles that must reference this module's docs without owning a capability.
+      for (const r of moduleJson?.docRoles ?? []) if (allRoles.has(r)) moduleRoles.add(r);
       // No specific role association → treat as company-wide (visible to everyone).
       const rolesForDocs = moduleRoles.size > 0 ? moduleRoles : new Set(['*']);
       const docs = await readdir(docsDir);
@@ -662,7 +665,7 @@ export async function assembleCompany({
       await installSkill(primary, `${skillName}.md`, 'primary');
 
       // Fallback owners get the fallback skill
-      if (cap.fallbackSkill) {
+      if (cap.fallbackSkill && !primaryOnlyFallbacks) {
         for (const fallbackRole of cap.owners) {
           if (fallbackRole === primary) continue;
           if (!allRoles.has(fallbackRole)) continue;
@@ -707,7 +710,7 @@ export async function assembleCompany({
     }
 
     // Pinned external skills (templates/external-skills/<source>/) go only to the
-    // module's listed roles that are present. Unverifiable content is skipped.
+    // module's listed roles that are present. Unverifiable content is never provisioned.
     for (const entry of Array.isArray(moduleJson?.externalSkills)
       ? moduleJson.externalSkills
       : []) {
@@ -721,7 +724,6 @@ export async function assembleCompany({
       try {
         loaded = await loadExternalSkill(templatesDir, entry.source, entry.skill);
       } catch (err) {
-        // A module-required skill must never be provisioned incomplete or unverified.
         throw new Error(
           `Module "${moduleName}" requires external skill ${label}, which failed verification: ${err.message}`,
         );
@@ -735,6 +737,7 @@ export async function assembleCompany({
           categories: [moduleName, entry.source],
           markdown: loaded.markdown,
           files: loaded.files,
+          external: true,
         });
         onProgress(
           `+ skill ${entry.skill} → ${roleName} (${moduleName}, pinned ${entry.source}@${loaded.source.version})`,
@@ -743,40 +746,7 @@ export async function assembleCompany({
     }
   }
 
-  // studio-workflows ships docs/studio-gates.md with gate-mode placeholders.
-  // Callers pass resolveEffectiveGates() output; raw modes are resolved here
-  // without authority, so delegated/auto fail closed to human.
-  const resolvedStudioGates = moduleNames.includes('studio-workflows')
-    ? studioGates?.requested
-      ? studioGates
-      : resolveEffectiveGates(studioGates, null)
-    : null;
-  if (resolvedStudioGates) {
-    const { gate1, gate2, requested, authority } = resolvedStudioGates;
-    const values = {
-      GATE1_MODE: gate1,
-      GATE2_MODE: gate2,
-      GATE_REQUEST_NOTE:
-        requested.gate1 === gate1 && requested.gate2 === gate2
-          ? 'Requested and effective modes match.'
-          : `Requested at provisioning: Gate 1 \`${requested.gate1}\`, Gate 2 \`${requested.gate2}\`. A gate without an approved authority matrix failed closed to \`human\`.`,
-      AUTHORITY_STATUS: authority ? 'approved' : 'draft — not approved',
-      AUTHORITY_VERSION: authority?.version ?? 'draft',
-      AUTHORITY_APPROVED_BY: authority?.approvedBy ?? '—',
-      AUTHORITY_APPROVED_AT: authority?.approvedAt ?? '—',
-    };
-    for (const doc of ['studio-gates.md', 'authority-matrix.md']) {
-      const docPath = join(companyDir, 'docs', doc);
-      if (!(await exists(docPath))) continue;
-      const text = await readFile(docPath, 'utf-8');
-      await writeFile(
-        docPath,
-        text.replace(/\{\{([A-Z0-9_]+)\}\}/g, (match, key) => values[key] ?? match),
-      );
-    }
-  }
-
-  const skillRuntimeContract = `\n\n${WIZARD_SKILL_MARKER}
+  const skillRuntimeContract = `\n\n## Runtime scope and document locations
 
 - Apply this skill to your assigned issue, active review stage, or explicitly assigned routine-run. Ongoing/on-heartbeat instructions are not permission to scan unrelated queues or create duplicate work; perform one bounded pass and exit when no owned action remains.
 - Resolve shipped company reference documents through your generated AGENTS.md **Shared Documentation** links, relative to that instruction file, not the shell CWD or installed skill directory. This applies to git-workflow.md, pr-conventions.md, lean-delivery.md and shipped template documents, including existence checks for \`docs/lean-delivery.md\` when selecting the review policy.
@@ -866,6 +836,24 @@ export async function assembleCompany({
         onProgress(`+ agents/${roleName}/HEARTBEAT.md (done criteria)`);
       }
     }
+  }
+
+  // 4b. Tell every agent how to report status. On the native Runner a run that
+  // PATCHes its own task's status is refused, while role files and skills describe
+  // the PATCH path that other adapters need, so the rule sits in one place.
+  const statusReporting = `
+## Reporting task status
+
+If you have \`paperclip_finish\` and \`paperclip_block\` as tools, report the outcome of the task you are working on only with them. Paperclip then sets the status. Do not PATCH the \`status\` of that task yourself; Paperclip refuses it with \`409 native_run_status_reported_by_finish\`. This replaces every instruction in your other files and skills to set your own task to \`done\`, \`in_review\`, \`blocked\` or \`in_progress\`.
+
+One exception: when you are the active reviewer of a task's final review stage, first approve it with \`PATCH /api/issues/{id}\` carrying only \`"status": "done"\` and a \`comment\`, then report with \`paperclip_finish\`. If you cannot approve, use \`paperclip_block\` with the reason.
+
+Without those tools, set the status as your other files describe.
+`;
+  for (const role of await readdir(join(companyDir, 'agents'), { withFileTypes: true })) {
+    const agentsMd = join(companyDir, 'agents', role.name, 'AGENTS.md');
+    if (role.isDirectory() && (await exists(agentsMd)))
+      await appendToFile(agentsMd, statusReporting);
   }
 
   // 5. Add ROLE-RELEVANT shared doc references to each agent's AGENTS.md.
@@ -1527,29 +1515,12 @@ export async function assembleCompany({
         }
       }
 
-      // Idle companies hire through board approval: pending agents cannot be
-      // assigned, and every assignment wakes its agent, so record the owner only.
-      const idleOwnerOnly = isIdleProvisioning(provisioningPolicy);
       bootstrap += renderMeta([
         [
           'assigneeAgentId',
-          !idleOwnerOnly && !isUserAssignment && issue.assignTo
-            ? `→ "${issue.assignTo}"`
-            : undefined,
-        ],
-        [
-          'intendedOwner',
-          idleOwnerOnly && !isUserAssignment && issue.assignTo
-            ? `"${issue.assignTo}" (leave unassigned; see Idle Activation Policy)`
-            : undefined,
+          !isUserAssignment && issue.assignTo ? `→ "${issue.assignTo}"` : undefined,
         ],
         ['assigneeUserId', isUserAssignment ? '→ board user' : undefined],
-        [
-          'status',
-          !isUserAssignment && provisioningPolicy?.issueStatus
-            ? provisioningPolicy.issueStatus
-            : undefined,
-        ],
         ['priority', issue.priority || 'medium'],
         ['parentId', parentRef ? `→ "${parentRef}"` : undefined],
         ['projectId', `→ "${resolvedProjectRef}"`],
@@ -1592,7 +1563,6 @@ export async function assembleCompany({
       bootstrap += renderMeta([
         ['assigneeAgentId', routine.assignTo ? `→ "${routine.assignTo}"` : undefined],
         ['schedule', routine.schedule],
-        ['status', provisioningPolicy?.routineStatus || undefined],
         ['priority', routine.priority || 'medium'],
         ['concurrencyPolicy', routineConcurrencyPolicy(routine)],
         [
@@ -1606,37 +1576,6 @@ export async function assembleCompany({
         bootstrap += `${escapeBody(routine.description)}\n\n`;
       }
     }
-  }
-
-  // --- Idle activation policy (opt-in presets only) ---
-  if (isIdleProvisioning(provisioningPolicy)) {
-    bootstrap += `## Idle Activation Policy\n\n`;
-    bootstrap += `This company was provisioned **idle** by its preset. Nothing may start product work, scheduled research, or backlog execution until the operator explicitly activates it and submits a request.\n\n`;
-    if (provisioningPolicy.routineStatus === 'paused') {
-      bootstrap += `- Routines were created **paused**. Only the operator resumes them, after activation; do not resume them yourself.\n`;
-    }
-    if (provisioningPolicy.ceoHeartbeatEnabled === false) {
-      bootstrap += `- The CEO timer heartbeat is **disabled**. Explicit wakes (Start bootstrap, assignments, comments) still work; do not re-enable the timer yourself.\n`;
-    }
-    if (provisioningPolicy.deferBootstrap) {
-      bootstrap += `- This bootstrap issue stays unassigned until the operator runs **Start bootstrap**. The Board Operations and Hiring Plan issues are also left unassigned; do not assign them to yourself or anyone during this bootstrap. The operator assigns them after activation.\n`;
-    }
-    if (provisioningPolicy.issueStatus) {
-      bootstrap += `- Create every agent-owned issue below with \`status: "${provisioningPolicy.issueStatus}"\`. Move one to \`todo\` only when an operator request (and any applicable gate) authorizes that work.\n`;
-    }
-    bootstrap += `- Agent hires may still await board approval, and every assignment wakes its agent. Create each agent-owned issue **unassigned**: put \`Intended owner: <role>\` as the first line of its description (the \`intendedOwner\` field) and never set \`assigneeAgentId\` during this bootstrap — not to yourself, not to any teammate. Board-user assignments (\`assigneeUserId\`) are fine.\n`;
-    bootstrap += `- Pending hires do not block this bootstrap. When the objects above exist, mark this issue \`done\` with a summary listing each issue's intended owner and the hires still awaiting approval. Do not move it to review or request confirmation for hire approvals; the operator assigns owners after approving hires.\n`;
-    bootstrap += `\n`;
-  }
-
-  if (resolvedStudioGates) {
-    bootstrap += `## Studio Decision Gates\n\n<!-- wizard-managed:studio-gates -->\n`;
-    bootstrap += `- Gate 1 (product direction, before UI/UX prototyping): **${resolvedStudioGates.gate1}**\n`;
-    bootstrap += `- Gate 2 (build authorization, before production coding): **${resolvedStudioGates.gate2}**\n`;
-    bootstrap += resolvedStudioGates.authority
-      ? `- Authority matrix: approved ${resolvedStudioGates.authority.version} by ${resolvedStudioGates.authority.approvedBy} on ${resolvedStudioGates.authority.approvedAt} (\`docs/authority-matrix.md\`)\n\n`
-      : `- Authority matrix: draft, not approved. \`delegated\` and \`auto\` are unavailable; every gate is decided by the operator.\n\n`;
-    bootstrap += `Follow \`docs/studio-gates.md\`, \`docs/authority-matrix.md\` and \`docs/studio-workflows.md\`. These gates are instruction-level and recorded through Paperclip approvals and issue documents; they are not platform-enforced unless a blocking Paperclip mechanism is configured and verified for a project. Bootstrap sets up structure only: do not start a Studio workflow until the operator submits a Studio request.\n<!-- /wizard-managed:studio-gates -->\n\n`;
   }
 
   // --- Provisioning steps ---

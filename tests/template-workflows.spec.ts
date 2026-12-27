@@ -119,7 +119,7 @@ describe('assembled workflow contracts', () => {
     let checked = 0;
     for (const role of roles) {
       const text = await read(`agents/${role}/HEARTBEAT.md`);
-      if (['engineer', 'qa', 'product-owner', 'code-reviewer'].includes(role)) continue;
+      if (['engineer', 'qa', 'product-owner', 'code-reviewer', 'studio-navigator'].includes(role)) continue;
       checked++;
       expect(text).toContain('New `in_review` transitions');
       expect(text).toContain('queued interaction response');
@@ -128,6 +128,6 @@ describe('assembled workflow contracts', () => {
       expect(text).toContain('interactions');
       expect(text).toContain('approvals');
     }
-    expect(checked).toBe(13);
+    expect(checked).toBe(14);
   });
 });

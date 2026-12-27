@@ -116,7 +116,20 @@ describe('complete shipped template assembly matrix', () => {
           const meta = active
             .find((m: any) => m.name === cap.module)
             .capabilities.find((c: any) => c.skill === cap.skill);
-          if (meta.fallbackSkill)
+          // A selected module may declare `fallbackSkills: "primary-only"` (the studio
+          // preset does): fallbacks are then deliberately not installed.
+          const primaryOnly = modules.some(
+            (m: any) => scenario.moduleNames.includes(m.name) && m.fallbackSkills === 'primary-only',
+          );
+          if (meta.fallbackSkill && primaryOnly)
+            for (const fallback of cap.fallbacks)
+              expect(
+                (result.roleSkillSlugs.get(fallback) ?? []).filter((s: string) =>
+                  s.startsWith(skillSlug(cap.skill, 'fallback')),
+                ),
+                `${fallback} must not get fallback ${cap.skill} under primary-only`,
+              ).toEqual([]);
+          if (meta.fallbackSkill && !primaryOnly)
             for (const fallback of cap.fallbacks) {
               const slug = skillSlug(cap.skill, 'fallback');
               expect(

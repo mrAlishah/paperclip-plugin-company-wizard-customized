@@ -1,5 +1,35 @@
 # Paperclip compatibility — Company Wizard
 
+## Studio 0.9.1 additions
+
+Exercised on stock Paperclip `2026.1106.0` in the isolated provider-free instance.
+
+- Updating an existing company failed with `409 Document update requires baseRevisionId` on the `decision-log` document, before any agent was reached, so new skills were never assigned. Document writes now go through `writeIssueDocument`, which keeps agent-maintained documents and updates others against their current revision.
+- Without board approval Paperclip verifies each new hire immediately (a model call on a connected host). Idle presets now refuse a company whose `requireBoardApprovalForNewAgents` is not `true` (a new company is kept, unpopulated, with guidance). The Wizard never changes that setting.
+- Company skills created by the Wizard are `local_path`, editable, with support files in `fileInventory`. Agent skill entries expose `versionId` (null follows the current version) and `currentVersionId`; an unpinned agent sees updated content in place and reverts on rollback.
+- Skill assignment is add-only (`POST /api/agents/:id/skills/sync` with `mode: add`). It adds missing keys and never rewrites or removes existing ones.
+- Agents on the `process` adapter expose no skill entries.
+- Restarting the server re-arms native verification for agents in `preparing`/`verifying`.
+- Plugin action RPCs time out at 30 seconds; a 12-agent create or update runs longer and still completes server-side.
+
+## Studio 0.9.1 findings
+
+- **Documents on re-run.** Updating an existing document needs its `baseRevisionId`; a write without it returns 409. Existing-company updates failed on `decision-log` before reaching agents. Wizard documents now go through `writeIssueDocument` (agent-maintained documents are kept).
+- **Hire approval.** Without `requireBoardApprovalForNewAgents`, Paperclip starts verifying each new hire immediately. An idle Studio therefore refuses such a company (an existing one before any write; a new one is kept unpopulated with guidance).
+- **Skills.** Created skills are host `local_path` skills that are editable; `GET .../skills/:id` returns their markdown, and `GET .../skills/:id/files?path=` and `PATCH .../files` handle support files. Agent skill entries expose `versionId` (null follows current content), `currentVersionId` and the on-disk `sourcePath`.
+- **Verification.** New agents progress `preparing` → `verifying` by themselves; a server restart can start native verification runner processes. Adapters like `process` do not implement skill sync.
+- **Timeouts.** Plugin actions are cut off at 30 s; provisioning or updating 12 agents can exceed that. Reconcile before retrying. A new company with an existing name is refused.
+
+## Studio preset compatibility (0.9.0)
+
+Exercised on stock Paperclip `2026.1106.0` (npm package, commit `d69631b`) in an isolated provider-free instance; results are recorded with the release verification evidence. Not yet exercised on the dedicated Personal Studio build (`2026.1106.0+2601.git.278660149c`).
+
+- New agents start `paused` in lifecycle `verifying` and become assignable only when native verification passes. Studio intake treats anything other than `active`/`idle`/`running`/`error` as not ready.
+- A routine may be created `paused` with no assignee. Core rejects a pending-approval assignee even for a paused routine, so idle provisioning creates routines unassigned and assigns owners at explicit start.
+- Approval stages on issues are kept as submitted (including the `local-board` participant of a `local_trusted` instance). An agent can still edit blockers and execution policies; the operator's recorded approval is read from `executionState` (`status: completed`, `lastDecisionOutcome: approved`, the completed stage id).
+- Native export omits company documents. Selecting all skills includes Paperclip-bundled external skills whose unpinned GitHub source blocks import; export only the Studio-authored (`catalog`) skills.
+- Plugin action RPCs time out after 30 seconds. Provisioning 12 agents can exceed that on a loaded host while still completing server-side; check the company before retrying.
+
 ## Paperclip v2026.1106.0 compatibility (0.8.4)
 
 The prepared fork image at commit `c3127f07e8508d1046db5253d894033c7c3c15a1` was also exercised through real REST routes in a disposable `--network none` container. This does not modify the live deployment or prove provider/browser acceptance.
@@ -119,7 +149,7 @@ API version 1 and declared capability checks remain enabled. There is deliberate
 | Managed worktrees | Preserve assigned branch identity and reusable workspace records; no cleanup shortcut or `--delete-branch` merge | `server/src/services/heartbeat.ts`; `server/src/routes/execution-workspaces.ts` |
 | Routines | Title accepts the legacy `name` key; `concurrencyPolicy` is normalized to the accepted enum before create/sync, so a bad template value degrades instead of losing the routine | `packages/shared/src/validators/routine.ts`; `server/src/routes/routines.ts` |
 | Review gates | An author-only stage fails participant selection (`No eligible <review\|approval> participant is configured for this issue`); after 3 agent rounds the stage escalates to the responsible/creating human | `server/src/services/issue-execution-policy.ts` |
-| Agent instructions | Skills are named by Skills Store slug, and each agent's `AGENTS.md` links its shared docs as `docs/<file>.md` relative to itself, and the Wizard copies those docs into `agents/<role>/docs/`, because the native runner bundles only the instructions directory (no `../../docs`) and runs from a different working directory | `packages/adapters/claude-local/src/server/skills.ts`; `server/src/services/agent-instructions.ts` (recursive bundle listing, symlinks skipped); assembled `agents/<role>/AGENTS.md` |
+| Agent instructions | Skills are named by Skills Store slug, and shared docs are referenced as `docs/<file>.md` relative to `AGENTS.md`; assembly copies each linked doc into `agents/<role>/docs/`, because the native runner bundles only that directory | `packages/adapters/claude-local/src/server/skills.ts`; assembled `agents/<role>/AGENTS.md` |
 
 ### Concurrency is conditional
 

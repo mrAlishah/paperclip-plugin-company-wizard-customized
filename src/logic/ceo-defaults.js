@@ -23,6 +23,7 @@ function buildAdapterConfig({
   roleAdapterOverrides = {},
   defaultThinkingLevel = DEFAULT_CEO_THINKING_LEVEL,
   inheritUserThinking = true,
+  permissionBypass = true,
 } = {}) {
   const adapterType = normalizeCeoAdapterType(userCeoAdapter);
   const userCwd = asTrimmedString(userCeoAdapter.cwd);
@@ -76,10 +77,10 @@ function buildAdapterConfig({
       adapterConfig.modelReasoningEffort = codexEffort;
       adapterConfig.thinkingLevel = codexEffort;
     }
-    adapterConfig.dangerouslyBypassApprovalsAndSandbox = true;
+    if (permissionBypass) adapterConfig.dangerouslyBypassApprovalsAndSandbox = true;
   } else if (adapterType === 'claude_local') {
     if (thinkingLevel && thinkingLevel !== 'auto') adapterConfig.effort = thinkingLevel;
-    adapterConfig.dangerouslySkipPermissions = true;
+    if (permissionBypass) adapterConfig.dangerouslySkipPermissions = true;
   }
 
   return adapterConfig;

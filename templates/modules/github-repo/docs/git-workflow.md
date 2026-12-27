@@ -133,7 +133,7 @@ For a brand-new local repository there is no remote yet, so initialize on `main`
 
 ## Issue Completion Guardrails
 
-- Never mark an issue as `done` unless at least one new commit exists for that issue's work and has been pushed.
+- Never mark an issue as `done` unless at least one new commit exists for that issue's work and, if the repository has a remote, has been pushed. Without a remote, the local commit is enough; name its hash in the issue.
 - Before marking `done`, ensure the working tree is clean (`git status --short` shows no pending changes).
 - If Paperclip created an isolated execution workspace for this issue, preserve it after the commit/PR lands so review, follow-up, or dependent work can reuse it. Do not archive/delete it as part of marking the issue `done`. Paperclip's `cleanupEligibleAt` / "Cleanup: Not scheduled" value does not run cleanup automatically; retirement is a separate board/operator action.
 - If no repository change is required, do not silently close as `done`: add an issue comment explaining why no code change was needed and escalate to the CEO for explicit decision.

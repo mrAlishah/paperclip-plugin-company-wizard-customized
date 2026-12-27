@@ -60,7 +60,7 @@ Requires Node **24.11+**, matching the current Paperclip SDK/shared runtime requ
 
 - **Broken `$AGENT_HOME` references** rewritten to absolute paths under `companyDir/agents/<role>/` and `companyDir/docs/` — `AGENT_HOME` points to a per-agent workspace dir that does not contain provisioned files
 - **Shared docs scoped per role** — each agent's AGENTS.md now lists only docs from modules relevant to that role (CEO still sees all); previously every agent was told to read every module's docs
-- **Doc references use relative paths** (`docs/<file>`) instead of absolute paths that baked in the collision-suffixed company directory name
+- **Doc references use relative paths** (`docs/<file>`) instead of absolute paths that baked in the collision-suffixed company directory name. Each agent has its own copy in `agents/<role>/docs/`, because Paperclip's native Runner bundles only that folder. After provisioning, change a document in the company's `docs/` folder **and** in the copies of the agents that should follow it
 - Duplicate bootstrap issues (same title from module + preset) are now deduplicated; preset issue wins
 - CFO role removed — was orphaned (no preset, no capability, never activated)
 - **PR bodies and comments use `--body-file`** — review skills posted GitHub PR bodies and comments with inline `gh pr … --body "..."`, where a double-quoted shell string keeps `\n` literal, so multi-line Markdown rendered as literal `text\ntext`. All PR-review guidance now writes Markdown to a file and uses `--body-file`, with a verdict-heading comment template documented in `pr-conventions.md`
@@ -99,7 +99,7 @@ Requires Node **24.11+**, matching the current Paperclip SDK/shared runtime requ
 ## Why Company Wizard?
 
 - 🗣️ **Describe it, don't configure it.** AI mode reads a plain-language brief and picks the right preset, modules, and roles for you. Manual mode is there for the steps you want to control yourself.
-- 🧩 **Composable, not monolithic.** 16 curated presets layered from 29 modules and 17 roles. Mix and match freely — modules add skills, tasks, and heartbeat logic to the roles that are present, and degrade gracefully when they're not.
+- 🧩 **Composable, not monolithic.** 15 curated presets layered from 27 modules and 17 roles. Mix and match freely — modules add skills, tasks, and heartbeat logic to the roles that are present, and degrade gracefully when they're not.
 - 🤝 **Works from day one with a single CEO.** Every capability has an owner chain. Add a specialist and responsibilities shift to them automatically; leave one out and the next-best person — ultimately the CEO — steps in. No setup ever leaves a gap.
 - ✏️ **Review and edit before anything ships.** Preview every generated file, tweak a persona, workflow, or the repository setup inline on the review screen, then provision.
 - 🚀 **Real end-to-end provisioning.** Not just scaffolded files — it creates the company, CEO, goals, projects, and backlog in Paperclip via the API. Target a brand-new or existing company, with a fresh local or existing external Git repo.
@@ -228,7 +228,6 @@ Presets are curated starting points that bundle a set of modules and optional ro
 | **`repo-maintenance`** | triage, codebase-onboarding, dependency-management, release-management, github-repo, pr-review, backlog, auto-assign, stall-detection + Code Reviewer + PO | Maintain an existing repository |
 | **`build-game`** | game-design, tech-stack, github-repo, backlog, auto-assign, stall-detection + Game Designer + Game Artist + Audio Designer | Build a game from idea to release |
 | **`launch-pack`** | vision-workshop, market-analysis, competitive-intel, brand-identity, tech-stack, architecture-plan, launch-mvp, github-repo, backlog, auto-assign, stall-detection + CTO + CMO | Full executive team launch: strategy, tech, and marketing from day one |
-| **`studio`** | studio-workflows, superpowers-engineering, market-analysis, security-audit, documentation, codebase-onboarding, dependency-management, release-management, github-repo, pr-review, backlog, auto-assign, stall-detection + CTO + PO + UX + UI + QA + Security + Code Reviewer + DevOps + Technical Writer | Opt-in AI-Native Product Engineering Studio master company. Provisioned idle: routines paused, CEO timer heartbeat off, bootstrap waits for **Start bootstrap**, agent issues start in `backlog`. Gate 1/Gate 2 selectors default to `human`. See [docs/STUDIO.md](docs/STUDIO.md) |
 
 > **`fast`** is for a single engineer — multiple engineers without review will cause conflicts.
 >
@@ -264,6 +263,21 @@ Presets are curated starting points that bundle a set of modules and optional ro
 </details>
 
 <br>
+
+## Studio preset (idle product-engineering studio)
+
+The `studio` preset provisions a research-led product-engineering organization that does nothing until the operator submits a **Studio request** (wizard → *Submit a Studio request*).
+
+- **Idle by default.** Routines are created paused and unassigned, the CEO timer is off, no issue is assigned, the watchdog is deferred and no permission-bypass flags are added. `start-bootstrap` performs the explicit handoff.
+- **Request tree.** A request becomes Request → Discovery → Gate 1 → Prototype → Gate 2 (build scope). Gates are native issues whose approval stage only the operator can approve. Everything is created unassigned, verified by read-back, and Discovery is released last. Resubmitting the same selections resumes instead of duplicating.
+- **Delivery after approval.** No delivery task exists until Gate 2 carries the operator's recorded approval and you click *Release delivery*. Agents with issue access can edit blockers and policies, so a pre-created Delivery issue would not be a real gate. The release creates Implementation → Code review and QA → Delivery with native blockers, and releasing again after an interruption completes the same tasks.
+- **Operator-only gates.** Delegated and automatic gate modes are restricted until an operator approves an authority matrix. Paperclip cannot stop an agent from creating unblocked work; the Studio process is guidance there, not a security boundary.
+- **Existing agents are never overwritten.** Re-provisioning does not patch adapter, model, effort or runtime settings of reused agents (the legacy `updateExistingAgents` option is ignored with a warning).
+- **Portability.** Use Paperclip's native company export with the Studio skills selected. Company documents are not part of a native export, so the process rules live in the CEO's skill.
+
+### Engineering-discipline skills (Superpowers)
+
+The `studio` preset installs four pinned skills from [obra/superpowers](https://github.com/obra/superpowers) (MIT) for delivery roles: `test-driven-development` (engineer), `systematic-debugging` (engineer, QA, DevOps), `verification-before-completion` (engineer, QA, DevOps, code reviewer, security engineer) and `receiving-code-review` (engineer, DevOps). They are skills only: Paperclip stays the sole authority for assignment, review stages, workspaces, approvals, merge and deployment. Versions are updated deliberately with `scripts/vendor-superpowers.mjs`; see [docs/SUPERPOWERS.md](docs/SUPERPOWERS.md).
 
 ## Modules
 
@@ -310,8 +324,6 @@ Modules are composable capabilities you layer on top of the base team. Each modu
 | **`build-api`** | REST API: schema design, endpoints, auth, documentation | Engineer designs and implements |
 | **`ci-cd`** | Continuous integration and deployment pipeline | Primary owner sets up CI/CD |
 | **`monitoring`** | Observability, alerting, health checks | Primary owner sets up monitoring |
-| **`superpowers-engineering`** | Opt-in. Pinned [obra/superpowers](https://github.com/obra/superpowers) 7.0.1 skills (TDD, systematic debugging, verification before completion, receiving code review) for delivery roles, with support files and provenance. Paperclip stays the only orchestrator | — |
-| **`studio-workflows`** | Opt-in. Three single-owner Studio workflows (New Idea → MVP, Existing Repository/Fork, Stabilization and Modernization) with Gate 1/Gate 2 decision modes (default `human`) | Operator submits a Studio request |
 
 <details>
 <summary><strong>Module details</strong></summary>
@@ -621,10 +633,10 @@ Configure the plugin via **Settings → Plugins → Company Wizard** in the Pape
 
 | Field | Required | Description |
 | --- | --- | --- |
-| `companiesDir` | Yes | Absolute path of this instance's companies directory, where assembled company workspaces are written (for example `~/.paperclip/instances/default/companies`, or `~/instances/default/companies` in Docker). The Wizard does not guess it, and refuses a directory already bound to another Paperclip instance. |
+| `companiesDir` | No | Where assembled company workspaces are written. Defaults to `~/.paperclip/instances/default/companies`. Override for Docker setups. |
 | `templatesPath` | No | Existing operator-managed template root, not a download destination. Overrides `templatesRepoUrl`; never populated or overwritten by refresh. Leave empty to use bundled templates or a custom GitHub source. |
 | `templatesRepoUrl` | No | Custom GitHub tree URL opts into a source-specific remote cache. The official default uses bundled templates. Refresh explicitly before preview to update a custom source. |
-| `paperclipUrl` | No | Paperclip instance URL. Defaults to `http://localhost:3100` or `PAPERCLIP_PUBLIC_URL` env var. |
+| `paperclipUrl` | No | Paperclip instance URL. Defaults to the `PAPERCLIP_PUBLIC_URL` env var, otherwise to the Paperclip UI that opened the wizard. There is no port default. |
 | `paperclipEmail` | No | Optional legacy board login email for older hosts or a separate remote instance. Leave both login fields empty for browser authorization. |
 | `paperclipPassword` | No | Optional legacy board password. Existing values remain supported; browser authorization stores no password in plugin config. |
 | `aiProvider` | No | AI wizard provider: `anthropic` (default) or `openai`. |
@@ -634,6 +646,8 @@ Configure the plugin via **Settings → Plugins → Company Wizard** in the Pape
 ### Authorization without a stored password
 
 With both legacy login fields empty, the wizard asks for **Use current login** consent before mounting its board actions. On an authenticated host it uses the existing HttpOnly browser session to mint an expiring board API key for each action. The key value is held only in memory, passed through the bridge in a redacted `credentials` envelope, verified against the host-authenticated invoking user, and never shared between users or cached across actions. Worker and browser attempt revocation after completion; the server expires the key after at most one hour if cleanup is interrupted. A bridge timeout does not cancel the worker: inspect the company before retrying provisioning.
+
+**Agents:** the wizard refuses every action that is called with an agent's key, because its actions run with operator rights. This does not replace host access control: on a `local_trusted` instance Paperclip treats a local request without a key as the operator. It tries to exclude agent processes, but where it cannot identify them (seen on macOS 15, with the log line `cannot identify the local process behind a request`) it lets them through.
 
 **Trust boundary:** these are full board keys, not company/action-scoped capabilities. A trusted plugin receives the current user's authority, including the ability to create further keys. The short lifetime bounds this key, not a compromised plugin's possible actions. This integration uses official board-key REST endpoints from the same-origin UI, outside the SDK's stated no-direct-host-API convention; Paperclip currently has no complete typed SDK API for dynamic company provisioning. Do not enable it for an untrusted plugin.
 

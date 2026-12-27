@@ -3,7 +3,7 @@ import type { PresetData, ModuleData, RoleData } from '../types';
 
 // --- Types ---
 
-export type WizardPath = 'manual' | 'ai' | 'update';
+export type WizardPath = 'manual' | 'ai' | 'update' | 'studio';
 
 export type Step =
   | 'onboarding'
@@ -17,6 +17,7 @@ export type Step =
   | 'existing-company'
   | 'preview'
   | 'ai-wizard'
+  | 'studio-request'
   | 'provision'
   | 'done';
 
@@ -102,24 +103,6 @@ export interface ProvisionResult {
   warnings?: string[];
 }
 
-export type StudioGateMode = 'human' | 'delegated' | 'auto';
-export const STUDIO_GATE_MODES: StudioGateMode[] = ['human', 'delegated', 'auto'];
-
-export interface StudioGates {
-  gate1: StudioGateMode;
-  gate2: StudioGateMode;
-}
-
-export interface StudioAuthorityInput {
-  version: string;
-  approvedBy: string;
-  approvedAt: string; // YYYY-MM-DD
-  confirmed: boolean;
-}
-
-const asGateMode = (value: unknown): StudioGateMode =>
-  STUDIO_GATE_MODES.includes(value as StudioGateMode) ? (value as StudioGateMode) : 'human';
-
 export interface WizardState {
   step: Step;
   path: WizardPath | null;
@@ -149,11 +132,6 @@ export interface WizardState {
   // File overrides: relative path → edited content (applied during provisioning)
   fileOverrides: Record<string, string>;
 
-  // Studio governance (studio-workflows module): requested gate modes and the
-  // operator's authority-matrix approval. The worker fails closed to human.
-  studioGates: StudioGates;
-  studioAuthority: StudioAuthorityInput;
-
   // Results
   provisioning: boolean;
   provisionLog: string[];
@@ -181,8 +159,6 @@ type Action =
   | { type: 'SET_FILE_OVERRIDE'; path: string; content: string }
   | { type: 'DELETE_FILE_OVERRIDE'; path: string }
   | { type: 'CLEAR_FILE_OVERRIDES' }
-  | { type: 'SET_STUDIO_GATES'; gates: Partial<StudioGates> }
-  | { type: 'SET_STUDIO_AUTHORITY'; authority: Partial<StudioAuthorityInput> }
   | { type: 'SET_PROVISIONING'; value: boolean }
   | { type: 'ADD_PROVISION_LOG'; line: string }
   | { type: 'SET_PROVISION_RESULT'; result: ProvisionResult }
@@ -206,6 +182,8 @@ const MANUAL_STEPS: Step[] = [
 
 const AI_STEPS: Step[] = ['onboarding', 'ai-wizard', 'provision', 'done'];
 
+const STUDIO_STEPS: Step[] = ['onboarding', 'studio-request'];
+
 const UPDATE_STEPS: Step[] = [
   'onboarding',
   'existing-company',
@@ -221,6 +199,7 @@ const UPDATE_STEPS: Step[] = [
 function stepsForPath(path: WizardPath | null): Step[] {
   if (path === 'ai') return AI_STEPS;
   if (path === 'update') return UPDATE_STEPS;
+  if (path === 'studio') return STUDIO_STEPS;
   return MANUAL_STEPS;
 }
 
@@ -293,8 +272,6 @@ const initialState: WizardState = {
   modules: [],
   roles: [],
   fileOverrides: {},
-  studioGates: { gate1: 'human', gate2: 'human' },
-  studioAuthority: { version: '', approvedBy: '', approvedAt: '', confirmed: false },
   provisioning: false,
   provisionLog: [],
   provisionResult: null,
@@ -307,6 +284,7 @@ function reducer(state: WizardState, action: Action): WizardState {
       let step: Step;
       if (action.path === 'ai') step = 'ai-wizard';
       else if (action.path === 'update') step = 'existing-company';
+      else if (action.path === 'studio') step = 'studio-request';
       else step = 'name';
       return { ...state, path: action.path, step };
     }
@@ -332,22 +310,8 @@ function reducer(state: WizardState, action: Action): WizardState {
         selectedModules: preset?.modules ?? [],
         selectedRoles: preset?.roles ?? [],
         fileOverrides: {},
-        studioGates: {
-          gate1: asGateMode(preset?.studio?.gates?.gate1),
-          gate2: asGateMode(preset?.studio?.gates?.gate2),
-        },
       };
     }
-    case 'SET_STUDIO_GATES':
-      return {
-        ...state,
-        studioGates: {
-          gate1: asGateMode(action.gates.gate1 ?? state.studioGates.gate1),
-          gate2: asGateMode(action.gates.gate2 ?? state.studioGates.gate2),
-        },
-      };
-    case 'SET_STUDIO_AUTHORITY':
-      return { ...state, studioAuthority: { ...state.studioAuthority, ...action.authority } };
     case 'SET_MODULES':
       return { ...state, selectedModules: action.modules, fileOverrides: {} };
     case 'SET_ROLES':

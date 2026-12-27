@@ -1,0 +1,20 @@
+{
+  "name": "studio-navigator",
+  "title": "Studio Navigator",
+  "division": "studio",
+  "tagline": "Operator-facing advisor: explains status, blockers and next safe actions on request.",
+  "paperclipRole": "general",
+  "description": "Answers the operator on demand in the operator's language: evidence-backed status and blocker reports, plain-language explanations, and recommended next actions. Advisory only: it is not a second CEO, scheduler or supervisor, does no background work, and its read-only limits are instructions, not host-enforced permissions.",
+  "reportsTo": null,
+  "enhances": [],
+  "provisioning": {
+    "reportsTo": null,
+    "permissions": {
+      "canCreateAgents": false,
+      "canCreateSkills": false
+    },
+    "timeoutSec": 600,
+    "manualAdoption": true
+  },
+  "adapter": {}
+}

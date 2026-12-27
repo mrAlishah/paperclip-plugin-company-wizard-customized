@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useWizardDispatch } from '../../context/WizardContext';
 import { useWizardAction as usePluginAction } from '../../use-wizard-action';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../ui/card';
-import { Building2, Sparkles, RefreshCw, ExternalLink } from 'lucide-react';
+import { Building2, Sparkles, RefreshCw, ExternalLink, Rocket } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
 type UpdateInfo = {
@@ -176,7 +176,7 @@ export function StepOnboarding() {
         </p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <PathCard
           icon={Building2}
           title="Setup my own org"
@@ -194,7 +194,7 @@ export function StepOnboarding() {
           title="Autonomous from idea"
           description="Describe it, we'll configure it"
           details={[
-            'Describe your company in plain language',
+            'Describe your company in plain English',
             'AI selects optimal team and modules',
             'Review and adjust before creating',
             'Fastest way to get started',
@@ -212,6 +212,18 @@ export function StepOnboarding() {
             'Preserves individual skill assignments',
           ]}
           onClick={() => dispatch({ type: 'SET_PATH', path: 'update' })}
+        />
+        <PathCard
+          icon={Rocket}
+          title="Submit a Studio request"
+          description="Start work in a Studio company"
+          details={[
+            'Pick a company created from the Studio preset',
+            'Choose workflow, depth and scope',
+            'Operator gates before prototype and build',
+            'Nothing starts until the tree is verified',
+          ]}
+          onClick={() => dispatch({ type: 'SET_PATH', path: 'studio' })}
         />
       </div>
 

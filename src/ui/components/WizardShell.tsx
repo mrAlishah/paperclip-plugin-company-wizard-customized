@@ -15,6 +15,7 @@ import { StepModules } from './steps/StepModules';
 import { StepRoles } from './steps/StepRoles';
 import { StepSummary } from './steps/StepSummary';
 import { StepAiWizard } from './steps/StepAiWizard';
+import { StepStudioRequest } from './steps/StepStudioRequest';
 import { StepProvision } from './steps/StepProvision';
 import { StepPreview } from './steps/StepPreview';
 import { StepExistingCompany } from './steps/StepExistingCompany';
@@ -33,6 +34,7 @@ const STEP_COMPONENTS = {
   summary: StepSummary,
   preview: StepPreview,
   'ai-wizard': StepAiWizard,
+  'studio-request': StepStudioRequest,
   provision: StepProvision,
   done: StepDone,
 } as const;
@@ -54,7 +56,13 @@ function isStep(value: unknown): value is Step {
 }
 
 function isWizardPath(value: unknown): value is WizardPath | null {
-  return value === null || value === 'manual' || value === 'ai' || value === 'update';
+  return (
+    value === null ||
+    value === 'manual' ||
+    value === 'ai' ||
+    value === 'update' ||
+    value === 'studio'
+  );
 }
 
 function readWizardHistoryState(value: unknown): WizardHistoryState | null {

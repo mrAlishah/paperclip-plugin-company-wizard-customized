@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 const templates = { presets: [], modules: [], roles: [] };
 
 describe('agent setup defaults', () => {
-  it('keeps the existing-agent checkbox unchecked and propagates explicit choices', () => {
+  it('offers no overwrite control for existing agents and propagates explicit choices', () => {
     const adapter = { type: 'codex_local', model: '', cwd: '', updateExistingAgents: false };
     const changes: any[] = [];
     const tree = AgentSetupFields({
@@ -29,10 +29,7 @@ describe('agent setup defaults', () => {
       walk(node.props.children);
     }
     walk(tree);
-    const checkbox = elements.find((e) => e.type === 'input' && e.props.type === 'checkbox');
-    expect(checkbox.props.checked).toBe(false);
-    checkbox.props.onChange({ target: { checked: true } });
-    checkbox.props.onChange({ target: { checked: false } });
+    expect(elements.some((e) => e.type === 'input' && e.props.type === 'checkbox')).toBe(false);
     const model = elements.find(
       (e) => e.type === Input && e.props.placeholder === 'Adapter default',
     );
@@ -41,14 +38,12 @@ describe('agent setup defaults', () => {
     model.props.onChange({ target: { value: 'operator/custom-model' } });
     model.props.onChange({ target: { value: '' } });
     expect(changes).toEqual([
-      { updateExistingAgents: true },
-      { updateExistingAgents: false },
       { model: 'operator/custom-model' },
       { model: '' },
     ]);
     const html = renderToStaticMarkup(tree);
     expect(html).toContain('Existing agents keep their adapter, model, and runtime settings');
-    expect(html).toContain('Warning:');
+    expect(html).not.toContain('Apply wizard settings to existing agents');
     expect(html).toContain('runtime cwd, not the generated files destination');
     expect(html).toContain('Leave blank to keep an existing cwd');
     expect(readFileSync('src/ui/components/steps/StepProvision.tsx', 'utf8')).toContain(

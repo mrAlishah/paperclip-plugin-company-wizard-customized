@@ -3,7 +3,7 @@ import type { PaperclipPluginManifestV1 } from '@paperclipai/plugin-sdk';
 const manifest: PaperclipPluginManifestV1 = {
   id: 'starlein.paperclip-plugin-company-wizard',
   apiVersion: 1,
-  version: '0.8.4',
+  version: '0.9.6',
   displayName: 'Company Wizard',
   description: 'AI-powered wizard to bootstrap agent companies from composable templates',
   author: 'Sascha Pietrowski <sp@speednetwork.de>',
@@ -36,7 +36,7 @@ const manifest: PaperclipPluginManifestV1 = {
       companiesDir: {
         type: 'string',
         description:
-          "Required. Absolute path of this Paperclip instance's companies directory (for example ~/.paperclip/instances/default/companies, or ~/instances/default/companies in Docker). Use a separate directory for each instance; the Wizard refuses a directory claimed by another instance.",
+          'Directory where assembled company workspaces are written. Auto-detected: ~/instances/default/companies in Docker setups, ~/.paperclip/instances/default/companies otherwise. Rarely needs manual override.',
       },
       templatesPath: {
         type: 'string',

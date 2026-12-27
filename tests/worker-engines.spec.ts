@@ -12,7 +12,7 @@ const response = (data: unknown) =>
 
 describe('existing agent engine compatibility', () => {
   it.each([undefined, 'auto', 'acp'])(
-    'preserves existing CLI unless explicitly changed (%s)',
+    'never patches adapter settings of reused agents, even when a legacy overwrite requests an engine (%s)',
     async (engine) => {
       const dir = await mkdtemp(join(tmpdir(), 'wizard-engine-'));
       const patches: any[] = [];
@@ -60,7 +60,11 @@ describe('existing agent engine compatibility', () => {
           },
         });
         expect(patches).toHaveLength(2);
-        for (const patch of patches) expect(patch.adapterConfig.engine).toBe(engine || 'cli');
+        for (const patch of patches) {
+          expect(patch).not.toHaveProperty('adapterConfig');
+          expect(patch).not.toHaveProperty('adapterType');
+          expect(patch).not.toHaveProperty('runtimeConfig');
+        }
       } finally {
         await rm(dir, { recursive: true, force: true });
       }

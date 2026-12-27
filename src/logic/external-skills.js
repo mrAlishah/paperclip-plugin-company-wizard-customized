@@ -6,6 +6,9 @@ import { join } from 'node:path';
 // source.json that pins every file by sha256. Only pinned files are ever read.
 const SAFE_NAME = /^[a-z0-9][a-z0-9-]*$/;
 
+/** Heading that marks Company Wizard-managed external skill content in an installed SKILL.md. */
+export const EXTERNAL_SKILL_MARKER = '## Paperclip integration (Company Wizard adapter)';
+
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 
 function frontmatterDescription(markdown) {
@@ -73,7 +76,7 @@ export async function loadExternalSkill(templatesDir, sourceName, skillName) {
       .join('\n'),
   );
   const markdown =
-    `${upstream.trimEnd()}\n\n## Paperclip integration (Company Wizard adapter)\n\n` +
+    `${upstream.trimEnd()}\n\n${EXTERNAL_SKILL_MARKER}\n\n` +
     `Pinned from \`${source.repository}\` v${source.version} (${source.license}; see the bundled LICENSE). ` +
     `Bundle sha256: \`${bundleHash}\`. The upstream text above is unmodified; this section adapts it to Paperclip.\n\n` +
     `- Paperclip is the only orchestrator. Task assignment, executionPolicy review stages, execution workspaces/worktrees, approvals, merge and deployment follow your assigned issue and the company docs, never this skill.\n` +

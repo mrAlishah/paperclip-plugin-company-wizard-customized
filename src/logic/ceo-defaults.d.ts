@@ -12,6 +12,7 @@ export function buildCeoAdapterConfig(options?: {
   companyDir?: string;
   roleAdapterOverrides?: Record<string, unknown>;
   promptTemplate?: string;
+  permissionBypass?: boolean;
 }): Record<string, unknown>;
 
 export function buildWorkerAdapterConfig(options?: {
@@ -19,6 +20,7 @@ export function buildWorkerAdapterConfig(options?: {
   companyDir?: string;
   roleAdapterOverrides?: Record<string, unknown>;
   promptTemplate?: string;
+  permissionBypass?: boolean;
 }): Record<string, unknown>;
 
 export function buildCeoAgentRuntimeConfig(options?: { heartbeatEnabled?: boolean }): {

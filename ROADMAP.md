@@ -3,9 +3,9 @@
 ## Done
 
 - Shared skills system — deduplicate primary skills, role-specific overrides only when genuinely different
-- 29 modules: vision-workshop, market-analysis, hiring-review, tech-stack, architecture-plan, github-repo, pr-review, lean-delivery, backlog, auto-assign, stall-detection, brand-identity, user-testing, ci-cd, monitoring, competitive-intel, documentation, security-audit, accessibility, website-relaunch, build-api, launch-mvp, codebase-onboarding, triage, dependency-management, release-management, game-design, superpowers-engineering, studio-workflows
+- 27 modules: vision-workshop, market-analysis, hiring-review, tech-stack, architecture-plan, github-repo, pr-review, lean-delivery, backlog, auto-assign, stall-detection, brand-identity, user-testing, ci-cd, monitoring, competitive-intel, documentation, security-audit, accessibility, website-relaunch, build-api, launch-mvp, codebase-onboarding, triage, dependency-management, release-management, game-design
 - 16 optional roles: product-owner, engineer, code-reviewer, ui-designer, ux-researcher, cto, cmo, devops, qa, technical-writer, security-engineer, customer-success, game-designer, level-designer, game-artist, audio-designer
-- 16 presets: fast, quality, rad, startup, research, full, secure, gtm, content, launch-mvp, build-api, website-relaunch, repo-maintenance, build-game, launch-pack, studio
+- 15 presets: fast, quality, rad, startup, research, full, secure, gtm, content, launch-mvp, build-api, website-relaunch, repo-maintenance, build-game, launch-pack
 - Template catalogue in README
 - Special characters in company names (stripped in PascalCase)
 - `dangerouslySkipPermissions` default for claude_local agents
@@ -98,9 +98,3 @@ _(nothing currently in progress)_
 - [ ] Paperclip workspace resolution fix — `resolveWorkspaceForRun()` returns null when manually triggering heartbeat (no issue/project context). Needs server-side fix.
 - [ ] Re-provision / update flow — apply template or role changes to an already-provisioned company without a full re-bootstrap
 - [ ] Dry-run provisioning preview — surface the full BOOTSTRAP.md + API call plan in the UI before committing to the Paperclip API
-
-### Studio (next bounded fix)
-
-- [ ] Cross-company import must not inherit delegated/auto authority — the saved approval proves the source company's decision only. Restoring into a different company should restore `human` gates and keep the source approval as reference until the operator approves again for the destination company.
-- [ ] Unchanged re-runs must not create a numbered folder or repoint agents — reuse the recorded company folder when the assembled files are unchanged, and leave approved agents' instructions paths alone (a changed agent configuration can trigger a new Paperclip environment probe).
-- [ ] CEO-only model selection — the Agent setup model applies to every new hire, and Paperclip freezes a pending hire's configuration, so a CEO-specific model currently has to be chosen at provisioning for the whole team or changed after approval (another probe).

@@ -81,32 +81,6 @@ describe('Company Skill reconciliation against list summaries', () => {
     const keys = await provisionCompanySkills(api, company, [skill('backlog-health')], vi.fn());
     expect(keys.get('backlog-health')).toBe(`company/${company}/backlog-health`);
   });
-  it('adopts a skill imported from another company instead of creating a duplicate', async () => {
-    const api = client();
-    const imported = { ...managed('backlog-health'), id: 'imported', key: 'company/source-co/backlog-health' };
-    api.listCompanySkills.mockResolvedValue([
-      imported,
-      // Same slug owned by a different company is never adopted.
-      { ...managed('next-skill'), companyId: 'other-co', key: 'company/other-co/next-skill' },
-    ]);
-    const keys = await provisionCompanySkills(api, company, [skill('backlog-health'), skill('next-skill')], vi.fn());
-    expect(api.createCompanySkill).toHaveBeenCalledTimes(1);
-    expect(api.createCompanySkill).toHaveBeenCalledWith(company, expect.objectContaining({ slug: 'next-skill' }));
-    expect(api.updateCompanySkillFile).toHaveBeenCalledWith(company, 'imported', expect.objectContaining({ path: 'SKILL.md' }));
-    expect(keys.get('backlog-health')).toBe('company/source-co/backlog-health');
-  });
-
-  it('prefers the company-owned key when an imported copy with the same slug also exists', async () => {
-    const api = client();
-    api.listCompanySkills.mockResolvedValue([
-      { ...managed('backlog-health'), id: 'imported', key: 'company/source-co/backlog-health' },
-      managed('backlog-health'),
-    ]);
-    const keys = await provisionCompanySkills(api, company, [skill('backlog-health')], vi.fn());
-    expect(api.createCompanySkill).not.toHaveBeenCalled();
-    expect(keys.get('backlog-health')).toBe(`company/${company}/backlog-health`);
-  });
-
   it('updates an existing managed summary without requiring omitted metadata/markdown', async () => {
     const api = client();
     api.listCompanySkills.mockResolvedValue([managed('backlog-health')]);
@@ -223,42 +197,5 @@ describe('Company Skill reconciliation against list summaries', () => {
       provisionCompanySkills(api, company, [skill('backlog-health')], vi.fn()),
     ).rejects.toThrow();
     expect(api.createCompanySkill).toHaveBeenCalledOnce();
-  });
-});
-
-describe('Company Skill re-run idempotency', () => {
-  it('sends no write for an unchanged skill (same markdown, description and categories)', async () => {
-    const first = client();
-    await provisionCompanySkills(first, company, [skill('stall-detection')], vi.fn(), {
-      continueOnError: true,
-    });
-    const provisioned = first.createCompanySkill.mock.calls[0][1];
-    const api = client();
-    api.listCompanySkills.mockResolvedValue([
-      {
-        ...managed('stall-detection'),
-        markdown: provisioned.markdown,
-        description: 'Wizard skill',
-        categories: ['test'],
-      },
-    ]);
-    await provisionCompanySkills(api, company, [skill('stall-detection')], vi.fn(), {
-      continueOnError: true,
-    });
-    expect(api.updateCompanySkillFile).not.toHaveBeenCalled();
-    expect(api.updateCompanySkill).not.toHaveBeenCalled();
-  });
-
-  it('still updates changed categories', async () => {
-    const api = client();
-    api.listCompanySkills.mockResolvedValue([
-      { ...managed('stall-detection'), markdown: '# stall-detection', description: 'Wizard skill', categories: ['old'] },
-    ]);
-    await provisionCompanySkills(api, company, [skill('stall-detection')], vi.fn(), {
-      continueOnError: true,
-    });
-    expect(api.updateCompanySkill).toHaveBeenCalledWith(company, 'id-stall-detection', {
-      categories: ['test'],
-    });
   });
 });

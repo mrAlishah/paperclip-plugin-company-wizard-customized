@@ -4,45 +4,47 @@ All notable changes to the Company Wizard plugin are documented here.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
-
-### Added
-
-- Opt-in idle provisioning: a preset may declare `provisioning` to create routines paused, turn off the CEO timer heartbeat (explicit wakes still work), keep the bootstrap unassigned until **Start bootstrap**, and describe agent issues in `backlog`. Existing-company syncs pause only newly created routines and keep each existing routine's status. Presets without the key behave as before.
-- Pinned multi-file external skills under `templates/external-skills/<source>/`, with per-file sha256 pins in `source.json`. Modules reference them through `externalSkills` with explicit roles. Content that fails integrity checks is skipped. Provisioning writes support files next to `SKILL.md` and repairs missing or stale ones.
-- `superpowers-engineering` module (opt-in): obra/superpowers 7.0.1 `test-driven-development`, `systematic-debugging`, `verification-before-completion` and `receiving-code-review` for delivery roles, with the MIT license, provenance and a Paperclip adapter section that keeps Paperclip the only orchestrator.
-- `studio-workflows` module and `studio` preset (opt-in): an AI-Native Product Engineering Studio master company with three single-owner workflows, a CEO orchestration skill, a CTO technical-design skill, and Gate 1/Gate 2 modes (`human`, `delegated`, `auto`; default `human`). Modes come from the preset, can be overridden per gate with the `studioGates` provisioning parameter, and are documented as instruction-level, not platform-enforced.
-- Studio decision-gate selectors (Gate 1 and Gate 2, default `human`) on the shared review step for the manual and AI paths. `delegated` and `auto` apply only with a complete, confirmed, past-dated operator approval of the versioned `docs/authority-matrix.md`; otherwise the gate fails closed to `human` at provisioning.
-- `studio-product-definition` (Product Owner) and `studio-prototyping` (UI Designer) skills for the PRD and prototype that feed the two gates.
-- `docs/STUDIO.md`: capabilities, role ownership, enabling, gate configuration, safe activation, limitations and live verification steps.
-- Studio state document (`company-wizard-studio` on Board Operations): gate modes, the authority approval bound to the SHA-256 of the provisioned matrix, and every `docs/*.md` file with its checksum, base64-encoded. Paperclip's company export carries it; on **Update existing company** the Wizard validates it and restores gates, approval and documents. Files that fail their checksum are dropped, and delegated/auto gates restore as human unless the approval still matches the matrix.
-- Studio preflight on the review step: shows whether new hires need board approval, whether agents await approval, and what saved Studio state was restored.
-
-### Changed
-
-- Studio is language-neutral: the CEO's executive decision brief, the workflow tables and the Studio guide no longer require Persian output, English/Persian translation or bilingual documentation, and set no default output language. Agents follow the language of the operator's request. The Persian operator section of `docs/STUDIO.md` was removed.
-- Studio phases are owned only by their designated specialist. The CEO orchestrates, reviews and escalates: when a phase owner is not hired, pending, paused or blocked, the phase stops and the CEO asks the operator; a substitute (including the CEO) needs explicit, recorded operator approval. A role that holds a Studio specialist skill only because the specialist is absent (for example the CEO) may use it only after that approval, and specialists mark a phase `blocked` instead of handing off partial work.
-- An authority approval restored from a saved Studio state applies only to the company it was recorded for. An imported company restores both gates as `human` and shows the source approval as a historical record until the operator approves the matrix for that company.
+## [0.9.5] - 2026-11-30
 
 ### Fixed
+- Mandatory QA can no longer disappear silently: a build request and Delivery release are blocked (with an explanation) when a QA Engineer is provisioned but not available (paused or pending approval). Only a company without the QA role gets a Delivery without a QA stage, and its text says "not provisioned". Code Reviewer behavior is unchanged (already blocking).
 
-- Provisioning with **Use current login** created no routines while hires awaited approval. Bearer errors hide the response body, so the paused/unassigned fallback never recognized Paperclip's `agent_not_assignable` refusal. The API client now raises a `PaperclipApiError` carrying the HTTP status and only a validated `code`, which the fallback checks; other 409s are not retried. A routine that still cannot be created, or synced on an existing company, is reported as a provisioning warning instead of only in the log.
-- Custom GitHub template downloads were always rejected on macOS because the temp directory is a symlink (`/var` → `/private/var`). This was the cause of the four long-standing `template-validation` test failures.
-- Re-provisioning on current Paperclip hosts skipped every Wizard-created (`managed`) skill. Skills carrying the Wizard marker are now reconciled; same-slug skills without it are left untouched as user-managed.
-- Multi-file skills: each pinned support file is compared on the host, only missing, stale or wrongly-permissioned files are written, and every write is read back. A skill that cannot be verified is not assigned to agents, and a new company fails visibly. Executable bits are pinned in `source.json`, a pinned LICENSE is required, and a tampered module-required skill fails assembly.
-- Idle provisioning no longer assigns the Board Operations and Hiring Plan issues to an already-active CEO, which would have woken it.
-- The worker no longer assumes Paperclip runs on `http://localhost:3100`. Without `paperclipUrl`/`PAPERCLIP_PUBLIC_URL` it targets the origin of the Paperclip UI that invoked the action, checks that the target runs this plugin install, and fails visibly otherwise. Stored legacy credentials require an explicit `paperclipUrl`, and browser board keys go only to the configured URL or the UI's own origin.
-- Studio previews reload when Gate 1/Gate 2 or a valid authority approval changes. Gate and authority text sits in `wizard-managed` blocks that are refreshed inside operator edits, in the UI and again at provisioning, so the shown and provisioned files agree.
-- Re-running the wizard on an existing company no longer fails with 409 on current Paperclip: existing decision-log and hiring-plan documents are kept, and the wizard manifest and bootstrap binding are updated against their current revision. Unchanged skills no longer receive a category write on every run.
-- `companiesDir` is required and must be absolute; the Wizard no longer falls back to `~/.paperclip/instances/default/companies` (or a temp dir). A marker file binds each directory to one plugin install, so a second Paperclip instance cannot write into another instance's directory.
-- Shared-doc links in generated `AGENTS.md` (`../../docs/<file>.md`) did not resolve under Paperclip's native runner, which bundles only the agent's instructions directory and runs from another working directory. Each agent's linked company docs are now copied into `agents/<role>/docs/` and linked as `docs/<file>.md`; the copies are refreshed after review-step edits and on re-runs, and older instructions are migrated. Company `docs/` stays the editable original, and the copies are hidden from the review step.
-- **Start bootstrap** reported a failure when assigning the bootstrap issue had already started the CEO's run (Paperclip defers the explicit wake into it). It now returns that run as started, without another heartbeat.
-- Idle (Studio) bootstrap asked the CEO to assign template issues to agents whose hires were still pending and to claim Board Operations and Hiring Plan. Paperclip rejected the pending assignments and each self-assignment queued another CEO run. Idle bootstraps now record `intendedOwner` instead of `assigneeAgentId`, leave both governance issues unassigned, and close the bootstrap issue as `done` while hires are pending. Presets without idle provisioning are unchanged.
-- The Studio preset never lets Paperclip verify (and model-probe) a hire before approval: a company the Wizard creates gets **Require board approval for new agents** before any skill, issue or hire, and an existing company without it is refused before any write.
-- Existing-company runs are refused before any write while agents await hire approval, since Paperclip freezes their configuration (previously the run failed midway with a misleading instructions-bundle error).
-- Paused routines whose agent awaits hire approval are created unassigned with a warning naming the role, instead of failing with `agent_not_assignable`.
-- Re-runs reuse the bootstrap issue recorded in the manifest (or, after an import, the imported Wizard-marked one) and refresh only its `wizard-managed:bootstrap` block, keeping operator text outside it; a block truncated by company export is replaced. Descriptions without the marker are left unchanged with a warning.
-- Re-runs on an imported company adopt the imported company skills (whose keys still name the source company) instead of creating duplicates, and restore support-file executable bits.
+## [0.9.4] - 2026-11-30 (orchestration policy corrective release)
+
+Evidence: Studio acceptance (workflows A/B/C). Real agents delivered working software but needed about 14 operator interventions; several were avoidable Suite orchestration weaknesses.
+
+### Changed
+- **Native QA gate:** Delivery now carries a second native review stage naming the QA Engineer (after the Code Reviewer stage) when an eligible QA Engineer exists. Both stages are verified after creation; otherwise nothing starts. Without QA the Delivery text says so.
+- **Proportional policy:** `studio-workflow.md` gains a "Responsibilities by kind" table (mandatory, conditional, optional, human, with what is host-enforced versus instruction-only). Lean removes optional work, never review or QA.
+- **CEO delegation:** the Delivery description and the `studio-request-triage` skill name the specialists, require creating tasks up front with native `blockedByIssueIds`, route review to the Code Reviewer and QA to the QA Engineer, require closing review/QA tasks, and forbid the CEO from silently replacing a needed specialist. CTO is conditional on technical planning/risk (always for existing source and new ideas); Product Owner on product decisions (always for new ideas); research stays optional.
+- **Discovery:** delegates product definition to the Product Owner (new ideas) and technical assessment to the CTO, and warns when a needed role exists but is paused (its Gate brief would fall back to the CEO).
+
+### Tests
+- Required QA stage, no QA stage without an eligible QA Engineer, conditional CTO/PO text, unavailable-role warning, preserved human gates.
+
+## [0.9.3] - 2026-11-28 (corrective release)
+
+### Fixed
+- **Studio Navigator** now references and must consult `docs/studio-workflow.md` and `docs/studio-authority-matrix.md` before explaining workflows A/B/C, depth, gates or authority (previously only the CEO linked them, so the Navigator guessed wrong definitions). New optional module key `docRoles` lists roles that reference a module's docs without owning a capability; `studio-workflow` sets `["studio-navigator"]`. Regression tests added.
+
+## [0.9.2-rc1] - 2026-11-28 (local release candidate, not installed)
+
+Studio template 0.3.0.
+
+### Added
+- **Studio Navigator** role (`studio-navigator`) in the studio preset: on-demand operator advisor, no manager, no schedule, agent/skill creation off, 600 s run timeout, no skills, model/effort/connection left to the operator. Read-only limits are instructions, not host enforcement.
+- Role-level hire hints (`provisioning` in `role.meta.json`: `reportsTo: null`, `permissions`, `timeoutSec`), applied to new hires only; invalid hints are ignored.
+- `fallbackSkills: "primary-only"` module flag (set on `studio-workflow`): fallback skills are not installed while a primary owner is present. Keeps agents inside the runner's launch-argument budget (studio preset: CEO 12 to 2, Engineer 14 to 9 template skills).
+- Delivery issue text names the independent Code Reviewer and states hand-off rules (instructions only), and the Delivery issue now carries a **native review stage** whose only participant is the Code Reviewer (the host excludes the executor). It is read back and verified; if it is not persisted, nothing is started. It gates completing Delivery only, not child issues created later by agents.
+- **Navigator identity:** reuse by the `templateRole` marker; an unmarked look-alike or several candidates are skipped with a warning (no duplicate hire, nothing edited); explicit adoption via `adoptAgents: {"studio-navigator": "<agentId>"}` for roles that opt in (`provisioning.manualAdoption`), preserving the agent's identity, model, effort and connection.
+- `docs/STUDIO-OPERATIONS.md` and `docs/STUDIO-EXTERNAL-FINDINGS.md` (report-only register of platform findings).
+
+### Known limitations
+- Native export/import does not carry agent permissions: an imported Studio Navigator has agent and skill creation enabled until the operator switches them off (docs/STUDIO-OPERATIONS.md).
+- The Delivery review stage covers completing Delivery only; review issues created later by agents rely on instructions.
+
+### Verification
+Offline unit, assembly and fake-host tests; isolated provider-free host validation (see docs/STUDIO-RC2-DELIVERY-REPORT.md). No provider, probe or real run.
 
 ## [0.8.4] - 2026-11-11
 

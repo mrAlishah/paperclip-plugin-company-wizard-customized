@@ -22,7 +22,7 @@ describe('existing-company provisioning resilience and operator settings', () =>
     { failure: 'assignment-denied', apply: false },
     { failure: 'external-instructions-denied', apply: false },
   ])(
-    'completes provisioning after $failure, applies agent settings only with opt-in ($apply)',
+    'completes provisioning after $failure and always preserves agent settings (legacy overwrite request: $apply)',
     async ({ failure, apply }) => {
       const dir = await mkdtemp(join(tmpdir(), 'existing-company-resilience-'));
       const agents = ['ceo', 'engineer'].map((role) => ({
@@ -131,7 +131,7 @@ describe('existing-company provisioning resilience and operator settings', () =>
           }
           if (url.endsWith('/issues') && method === 'POST') {
             issues.push(body);
-            return json({ id: `issue-${issues.length}`, ...body });
+            return json({ id: `issue-${issues.length}` });
           }
           return json({ id: 'fixture-id', ...body });
         }),
@@ -162,30 +162,27 @@ describe('existing-company provisioning resilience and operator settings', () =>
           return;
         }
         expect(result.error).toBeUndefined();
-        if (failure === 'none') expect(result.warnings).toEqual([]);
+        const ignored =
+          'Ignored legacy updateExistingAgents: existing agent adapter, model and runtime settings are preserved.';
+        if (apply) expect(result.warnings).toContain(ignored);
+        else expect(result.warnings).not.toContain(ignored);
+        if (failure === 'none' && !apply) expect(result.warnings).toEqual([]);
         else expect(result.warnings?.length).toBeGreaterThan(0);
         expect(result.bootstrapIssueId).toBeTruthy();
         expect(issues.some((issue) => issue.title.startsWith('Bootstrap '))).toBe(true);
         expect(bundles).toHaveLength(2);
         expect(patches).toHaveLength(2);
         for (const { body } of patches) {
-          if (apply) {
-            expect(body.adapterType).toBe('codex_local');
-            expect(body.adapterConfig.model).toBeNull();
-            expect(body).toHaveProperty('runtimeConfig');
-          } else {
-            expect(body).not.toHaveProperty('adapterType');
-
-            expect(body).not.toHaveProperty('runtimeConfig');
-          }
+          expect(body).not.toHaveProperty('adapterType');
+          expect(body).not.toHaveProperty('runtimeConfig');
           expect(body).not.toHaveProperty('desiredSkills');
         }
         for (const agent of agents) {
-          expect(agent.adapterConfig.model).toBe(apply ? null : 'operator-selected');
-          expect(agent.adapterConfig.modelReasoningEffort).toBe(apply ? null : 'high');
-          expect(agent.adapterConfig.thinkingLevel).toBe(apply ? null : 'high');
-          expect(agent.adapterConfig.reasoningEffort).toBe(apply ? null : 'high');
-          expect(agent.adapterConfig.effort).toBe(apply ? null : 'high');
+          expect(agent.adapterConfig.model).toBe('operator-selected');
+          expect(agent.adapterConfig.modelReasoningEffort).toBe('high');
+          expect(agent.adapterConfig.thinkingLevel).toBe('high');
+          expect(agent.adapterConfig.reasoningEffort).toBe('high');
+          expect(agent.adapterConfig.effort).toBe('high');
           expect(agent.adapterConfig.engine).toBe('cli');
           expect(agent.adapterConfig.env).toEqual({ OPERATOR_SETTING: 'keep' });
           expect(agent.adapterConfig.paperclipSkillSync.custom).toBe('keep');
@@ -199,8 +196,7 @@ describe('existing-company provisioning resilience and operator settings', () =>
           ).toEqual([{ key: 'company/existing/backlog-health', versionId: 'pinned-version' }]);
           if (failure === 'none' && agent.id === 'ceo')
             expect(skills).toContain('company/existing/auto-assign');
-          if (!apply)
-            expect(agent.runtimeConfig).toEqual({ heartbeat: { enabled: true, intervalSec: 777 } });
+          expect(agent.runtimeConfig).toEqual({ heartbeat: { enabled: true, intervalSec: 777 } });
         }
         if (failure !== 'inventory-unavailable') expect(skillCreates).toContain('auto-assign');
       } finally {

@@ -57,7 +57,6 @@ describe('existing company project updates', () => {
             },
             { id: 'two', companyId: 'existing', name: 'Two', executionWorkspacePolicy: null },
           ]);
-        if (url.endsWith('/api/companies/existing/agents')) return response([]);
         if (url.endsWith('/api/companies/existing'))
           return response({ id: 'existing', name: 'Existing' });
         if (method === 'PATCH' && url.includes('/api/projects/')) {

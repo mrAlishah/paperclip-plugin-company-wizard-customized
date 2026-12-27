@@ -1,6 +1,6 @@
 # Superpowers Engineering Skills
 
-This company installs four pinned skills from [obra/superpowers](https://github.com/obra/superpowers) v7.0.1 (MIT). They improve *how* an assigned agent does its own work. They do not change *who* does the work or *when*.
+This company installs four pinned skills from [obra/superpowers](https://github.com/obra/superpowers) (MIT; the exact version and commit are in each skill's Paperclip integration section). They improve *how* an assigned agent does its own work. They do not change *who* does the work or *when*.
 
 ## Authority boundary
 

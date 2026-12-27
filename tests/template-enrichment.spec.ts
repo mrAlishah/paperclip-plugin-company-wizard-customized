@@ -174,7 +174,7 @@ describe('enrichment installation contract', () => {
     }
     expect([...reached].sort()).toEqual([...barFiles].sort());
   });
-  it('emits all 8 DONE and 6 LENSES once, and omits enrichment when disabled', async () => {
+  it('emits all 9 DONE and 7 LENSES once, and omits enrichment when disabled', async () => {
     const plain = await assemble(roles, false);
     const found: Record<string, number> = { DONE: 0, LENSES: 0 };
     for (const role of roles) {
@@ -195,7 +195,7 @@ describe('enrichment installation contract', () => {
         ).not.toContain(fragment);
       }
     }
-    expect(found).toEqual({ DONE: 8, LENSES: 6 });
+    expect(found).toEqual({ DONE: 9, LENSES: 7 });
     const bars = (await readdir(join(templatesDir, 'modules'), { recursive: true })).filter((p) =>
       p.endsWith('.bar.md'),
     );
